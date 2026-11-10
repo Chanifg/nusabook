@@ -77,3 +77,23 @@ test("Checkout page (/[slug]/booking) integrates customer auto-fill and 1-click 
   assert.ok(bookingPageSrc.includes("Penumpang Tersimpan"), "Booking page should allow 1-click fill from saved travelers");
   assert.ok(bookingPageSrc.includes("customerId"), "Booking page should pass customerId to POST /api/bookings");
 });
+
+test("Reviews API (/api/reviews) persists post-trip reviews and integrates with E-Ticket and Package Detail View", () => {
+  assert.equal(exists("app/api/reviews/route.ts"), true, "app/api/reviews/route.ts should exist");
+  const reviewsApi = read("app/api/reviews/route.ts");
+  assert.ok(reviewsApi.includes("export async function GET"), "Should export GET handler");
+  assert.ok(reviewsApi.includes("export async function POST"), "Should export POST handler");
+
+  const eTicketSrc = read("app/bookings/[bookingCode]/page.tsx");
+  assert.ok(eTicketSrc.includes("/api/reviews"), "E-Ticket review form should submit to /api/reviews");
+
+  const pkgDetailSrc = read("app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx");
+  assert.ok(pkgDetailSrc.includes("/api/reviews"), "Package detail view should fetch reviews from /api/reviews");
+});
+
+test("Explore page (/explore) has dynamic profile dropdown session state and dynamic pagination without dead page buttons", () => {
+  const exploreSrc = read("app/explore/page.tsx");
+  assert.ok(exploreSrc.includes("getCustomerSession"), "Explore page should check getCustomerSession for dynamic navbar profile");
+  assert.ok(exploreSrc.includes("totalPages"), "Explore page should compute totalPages dynamically instead of static 2, 3, 4 buttons");
+});
+

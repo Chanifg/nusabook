@@ -49,3 +49,31 @@ CREATE POLICY "Customers can manage their saved passengers"
   FOR ALL
   USING (auth.uid() = customer_id)
   WITH CHECK (auth.uid() = customer_id);
+
+-- 5. Create reviews table for post-trip verified ratings (REQ-FUNC-MKT-03)
+CREATE TABLE IF NOT EXISTS reviews (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  booking_code VARCHAR(40) NOT NULL,
+  package_slug VARCHAR(160) NOT NULL,
+  customer_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
+  customer_name VARCHAR(150) NOT NULL,
+  rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  tags TEXT[] DEFAULT '{}',
+  comment TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_package_slug ON reviews(package_slug);
+ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Anyone can read verified reviews" ON reviews;
+CREATE POLICY "Anyone can read verified reviews"
+  ON reviews
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Customers can insert reviews" ON reviews;
+CREATE POLICY "Customers can insert reviews"
+  ON reviews
+  FOR INSERT
+  WITH CHECK (true);
