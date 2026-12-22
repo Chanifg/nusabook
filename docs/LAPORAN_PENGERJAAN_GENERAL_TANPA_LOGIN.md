@@ -95,7 +95,7 @@ Pengerjaan ini membenahi pengalaman pengunjung umum (**tanpa login**) dari halam
 | `app/(storefront)/[slug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()` (desain header awal dipertahankan) dan dukungan 8 agen katalog. |
 | `app/(storefront)/[slug]/packages/[packageSlug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()`, *schema-resilient query*, dan dukungan 8 paket katalog. |
 | `app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx` | Pembacaan `?pax=` dari URL, penghapusan angka ulasan statis, header awal dipertahankan, dan *loading state* tombol Pesan Sekarang. |
-| `app/(storefront)/[slug]/booking/page.tsx` | Integrasi `BookingStepper` (Langkah 1) & `CountdownTimer`, penyembunyian akun/chip demo di mode tamu, dan pembacaan `scheduleDetails` untuk 8 paket. |
+| `app/(storefront)/[slug]/booking/page.tsx` | Penyeragaman Navbar persis seperti Navbar utama Home (`Cek Tiket Saya`, `Akun Pelanggan`, `Gabung Mitra`, `Portal Akses`), integrasi `BookingStepper` (Langkah 1) & `CountdownTimer`, penyembunyian akun/chip demo di mode tamu, dan pembacaan `scheduleDetails` untuk 8 paket. |
 | `app/bookings/[bookingCode]/payment/page.tsx` | Integrasi `BookingStepper` (Langkah 2) & `CountdownTimer` kartu terisolasi (header awal dipertahankan). |
 | `app/bookings/[bookingCode]/page.tsx` | Integrasi `BookingStepper` (Langkah 3) dan tombol verifikasi kontak langsung pada layar akses terproteksi (header awal dipertahankan). |
 | `app/not-found.tsx` | Mengarahkan tombol *Cek Pesanan Saya* ke modal verifikasi tamu (bukan ke `/account` yang wajib login). |

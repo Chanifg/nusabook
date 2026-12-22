@@ -6,6 +6,7 @@ import Link from "next/link";
 import { MaterialIcon } from "@/components/ui/icon";
 import { BookingStepper } from "@/components/bookings/booking-stepper";
 import { CountdownTimer } from "@/components/bookings/countdown-timer";
+import { BookingRetrieveModal } from "@/components/marketplace/booking-retrieve-modal";
 import { createClient } from "@/lib/supabase/client";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
 import {
@@ -54,6 +55,8 @@ export default function BookingPage() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const isSubmittingRef = useRef<boolean>(false);
   const [isPending, startTransition] = useTransition();
+  const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
+  const [isTrackModalOpen, setIsTrackModalOpen] = useState<boolean>(false);
 
   const [tripTitle, setTripTitle] = useState<string>("Memuat paket wisata...");
   const [tripThumbnailUrl, setTripThumbnailUrl] = useState<string>("/images/trips/bromo-sunrise.jpg");
@@ -443,59 +446,139 @@ export default function BookingPage() {
 
   return (
     <div className="bg-background font-body-regular text-on-surface antialiased min-h-screen flex flex-col overflow-x-hidden">
-      {/* HEADER */}
-      <header className="fixed top-0 w-full z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-        <div className="h-16 max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between">
-          <div className="flex items-center gap-space-md">
-            <Link className="flex items-center gap-space-sm" href="/">
-              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
-              <span className="font-headline-sm text-headline-sm text-primary tracking-tight font-bold">
+      {/* TOP HEADER (SAMA DENGAN HOME) */}
+      <header className="fixed top-0 w-full z-50 bg-surface/95 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.06)] border-b border-outline-variant/15 transition-all duration-300">
+        <div className="h-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 flex items-center justify-between">
+          {/* LEFT: Logo + Navigation Pills */}
+          <div className="flex items-center gap-3">
+            <Link className="flex items-center gap-space-xs" href="/">
+              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-sm">
+                N
+              </div>
+              <span className="font-headline-sm text-headline-sm font-bold text-primary transition-colors">
                 Nusabook
               </span>
             </Link>
-          </div>
 
-          <nav className="hidden lg:flex items-center gap-space-lg">
-            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/explore">
+            <Link
+              href="/explore"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-on-primary text-xs font-bold transition-all shadow-sm"
+            >
+              <MaterialIcon name="explore" className="text-[14px]" />
               Jelajah Wisata
             </Link>
-            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href={`/${slug}`}>
-              Etalase Paket
+            <button
+              type="button"
+              onClick={() => setIsTrackModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200"
+              title="Lacak atau Buka Kembali E-Tiket Anda"
+            >
+              <MaterialIcon name="confirmation_number" className="text-sm" />
+              <span>Cek Tiket Saya</span>
+            </button>
+            <Link
+              href="/account"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20"
+              title="Buka Portal Akun Wisatawan"
+            >
+              <MaterialIcon name="person" className="text-sm" />
+              <span>Akun Pelanggan</span>
             </Link>
-            <span className="font-body-semibold text-body-semibold text-primary font-bold">
-              Checkout & Reservasi
-            </span>
-          </nav>
+            <Link
+              href="/register?role=agent"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm bg-orange-500 hover:bg-orange-600 text-white"
+              title="Pendaftaran Agen Tour & Travel Baru"
+            >
+              <MaterialIcon name="handshake" className="text-sm" />
+              <span>Gabung Mitra</span>
+            </Link>
+          </div>
 
           <div className="flex items-center gap-space-md">
-            <div className="hidden sm:flex items-center gap-space-xs bg-surface-container-low px-space-sm py-1.5 rounded-full text-on-surface-variant">
-              <MaterialIcon name="lock" className="text-[16px] text-primary" />
-            </div>
             <div className="relative">
               <button
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
+                className="w-9 h-9 rounded-lg flex items-center justify-center transition-all text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 type="button"
               >
                 <MaterialIcon name="notifications" className="text-[22px]" />
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
               </button>
             </div>
-            <Link
-              href={loggedCustomer ? "/account" : "/login"}
-              className="flex items-center gap-space-sm pl-space-xs hover:opacity-90 transition-opacity"
-            >
-              <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
-                {(loggedCustomer?.fullName || customerName || "W").charAt(0).toUpperCase()}
-              </div>
-              <div className="hidden md:flex flex-col text-left">
-                <span className="font-body-semibold text-body-semibold text-on-surface leading-tight font-bold">
-                  {loggedCustomer?.fullName || customerName || "Tamu Nusabook"}
-                </span>
-                <span className="font-caption text-caption text-outline truncate max-w-[140px]">
-                  {agentBusinessName}
-                </span>
-              </div>
-            </Link>
+
+            {/* Profile Dropdown Container */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsProfileOpen(!isProfileOpen)}
+                className="flex items-center gap-space-sm pl-space-xs cursor-pointer p-1.5 rounded-xl transition-colors hover:bg-surface-container-low text-on-surface"
+              >
+                <div className="w-8 h-8 rounded-full bg-primary-container text-primary font-bold text-xs flex items-center justify-center shadow-sm">
+                  {loggedCustomer ? loggedCustomer.fullName.charAt(0).toUpperCase() : "PN"}
+                </div>
+                <div className="hidden sm:flex flex-col text-left">
+                  <span className="font-body-semibold text-body-semibold leading-tight font-bold text-on-surface">
+                    {loggedCustomer ? loggedCustomer.fullName : "Portal Akses"}
+                  </span>
+                  <span className="font-caption text-caption text-outline">
+                    {loggedCustomer ? "Akun Wisatawan" : "Wisatawan & Mitra"}
+                  </span>
+                </div>
+                <MaterialIcon
+                  name="expand_more"
+                  className={`text-lg transition-transform duration-200 text-on-surface-variant ${
+                    isProfileOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {/* Profile Dropdown Menu */}
+              {isProfileOpen && (
+                <div className="absolute right-0 mt-2 w-60 bg-surface-container-lowest rounded-xl shadow-xl border border-outline-variant/20 py-2 z-50 text-xs text-on-surface">
+                  <div className="px-4 py-2.5 border-b border-outline-variant/15">
+                    <p className="font-body-semibold text-on-surface font-bold text-xs">
+                      {loggedCustomer ? loggedCustomer.fullName : "Akses Akun NusaBook"}
+                    </p>
+                    <p className="text-on-surface-variant text-[11px]">
+                      {loggedCustomer ? loggedCustomer.email : "Pilih Portal Wisatawan atau Mitra"}
+                    </p>
+                  </div>
+                  <div className="py-1">
+                    <Link
+                      href="/account"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
+                    >
+                      <MaterialIcon name="confirmation_number" className="text-base text-primary" />
+                      <span>Portal Wisatawan (Tiket Saya)</span>
+                    </Link>
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors"
+                    >
+                      <MaterialIcon name="dashboard" className="text-base text-primary" />
+                      <span>Dashboard Mitra Travel</span>
+                    </Link>
+                    <Link
+                      href="/register?role=agent"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-secondary hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
+                    >
+                      <MaterialIcon name="person_add" className="text-base text-secondary" />
+                      <span>Daftar Mitra Baru</span>
+                    </Link>
+                    <Link
+                      href="/login"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors"
+                    >
+                      <MaterialIcon name="login" className="text-base text-error" />
+                      <span>{loggedCustomer ? "Ganti Akun / Keluar" : "Masuk Akun"}</span>
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -1206,6 +1289,11 @@ export default function BookingPage() {
           <div className="font-caption text-caption text-outline">© 2026 Nusabook Indonesia. Hak Cipta Dilindungi.</div>
         </div>
       </footer>
+
+      <BookingRetrieveModal
+        open={isTrackModalOpen}
+        onClose={() => setIsTrackModalOpen(false)}
+      />
     </div>
   );
 }

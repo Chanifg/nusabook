@@ -118,6 +118,9 @@ test("General 3-Step Flow & Timer Isolation: BookingStepper & CountdownTimer int
   const eticketSrc = read("app/bookings/[bookingCode]/page.tsx");
 
   assert.ok(bookingSrc.includes("BookingStepper"), "Halaman Booking harus menampilkan BookingStepper");
+  assert.ok(bookingSrc.includes("Cek Tiket Saya"), "Navbar halaman Booking harus sama dengan Navbar utama Home");
+  assert.ok(bookingSrc.includes("Portal Akses"), "Navbar halaman Booking harus memiliki dropdown Portal Akses seperti Home");
+  assert.ok(bookingSrc.includes("BookingRetrieveModal"), "Navbar halaman Booking harus mendukung modal Cek Tiket Saya");
   assert.ok(paymentSrc.includes("BookingStepper"), "Halaman Payment harus menampilkan BookingStepper");
   assert.ok(eticketSrc.includes("BookingStepper"), "Halaman E-Ticket harus menampilkan BookingStepper");
 
