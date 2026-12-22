@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
+import { PublicNavbar } from "@/components/marketplace/public-navbar";
 import { SITE_CONFIG } from "@/lib/config/site";
 
 export interface ScheduleOption {
@@ -306,51 +307,7 @@ export function PackageDetailView({
       )}
 
       {/* HEADER */}
-      <header className="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-        <div className="h-16 max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between">
-          <div className="flex items-center gap-space-md">
-            <Link className="flex items-center gap-space-sm" href="/">
-              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg">
-                N
-              </div>
-              <span className="font-headline-sm text-headline-sm text-primary font-bold">
-                Nusabook
-              </span>
-            </Link>
-            <div className="hidden md:flex items-center gap-space-xs text-caption text-on-surface-variant font-caption">
-              <span>/</span>
-              <Link className="hover:text-primary transition-colors" href="/explore">
-                Katalog Wisata
-              </Link>
-              <span>/</span>
-              <Link className="hover:text-primary transition-colors" href={`/${slug}`}>
-                {agent.business_name}
-              </Link>
-              <span>/</span>
-              <span className="text-on-surface font-body-semibold truncate max-w-xs">
-                {pkg.title}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-space-sm">
-            <Link
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary font-body-semibold text-caption transition-colors font-bold"
-              href={`/${slug}`}
-            >
-              <MaterialIcon name="storefront" className="text-sm" />
-              <span>Etalase Operator</span>
-            </Link>
-            <Link
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-body-semibold text-caption shadow-sm transition-all font-bold"
-              href="/dashboard"
-            >
-              <MaterialIcon name="dashboard" className="text-sm" />
-              <span>Portal Mitra</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+      <PublicNavbar />
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 pt-16 pb-20 lg:pb-0">
@@ -358,6 +315,24 @@ export function PackageDetailView({
           {/* Breadcrumb & Title Hero Header */}
           <section className="w-full bg-surface-container-lowest border-b border-surface-container-low px-6 lg:px-12 py-space-md">
             <div className="max-w-7xl mx-auto">
+              <div className="flex items-center gap-1.5 text-caption text-on-surface-variant font-caption mb-2.5 flex-wrap">
+                <Link className="hover:text-primary transition-colors flex items-center gap-1" href="/">
+                  <MaterialIcon name="home" className="text-sm" />
+                  <span>Beranda</span>
+                </Link>
+                <span>/</span>
+                <Link className="hover:text-primary transition-colors" href="/explore">
+                  Katalog Wisata
+                </Link>
+                <span>/</span>
+                <Link className="hover:text-primary transition-colors" href={`/${slug}`}>
+                  {agent.business_name}
+                </Link>
+                <span>/</span>
+                <span className="text-on-surface font-body-semibold truncate max-w-xs">
+                  {pkg.title}
+                </span>
+              </div>
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
                 <div>
                   <div className="flex items-center gap-2 mb-1.5 flex-wrap">

@@ -148,6 +148,15 @@ test("General 3-Step Flow & Timer Isolation: BookingStepper & CountdownTimer int
   );
   assert.ok(bookingSrc.includes("Portal Akses"), "Navbar halaman Booking harus memiliki dropdown Portal Akses seperti Home");
   assert.ok(bookingSrc.includes("BookingRetrieveModal"), "Navbar halaman Booking harus mendukung modal Cek Tiket Saya");
+
+  assert.equal(exists("components/marketplace/public-navbar.tsx"), true, "Komponen PublicNavbar seragam harus tersedia");
+  const storefrontSrc = read("app/(storefront)/[slug]/page.tsx");
+  const pkgDetailViewSrc = read("app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx");
+  assert.ok(storefrontSrc.includes("PublicNavbar"), "Halaman Etalase Mitra harus memakai PublicNavbar seragam");
+  assert.ok(pkgDetailViewSrc.includes("PublicNavbar"), "Halaman Detail Paket harus memakai PublicNavbar seragam");
+  assert.ok(paymentSrc.includes("PublicNavbar"), "Halaman Pembayaran harus memakai PublicNavbar seragam");
+  assert.ok(eticketSrc.includes("PublicNavbar"), "Halaman E-Tiket harus memakai PublicNavbar seragam");
+
   assert.ok(paymentSrc.includes("BookingStepper"), "Halaman Payment harus menampilkan BookingStepper");
   assert.ok(eticketSrc.includes("BookingStepper"), "Halaman E-Ticket harus menampilkan BookingStepper");
 

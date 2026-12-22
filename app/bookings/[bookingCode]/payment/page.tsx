@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { BookingStepper } from "@/components/bookings/booking-stepper";
 import { CountdownTimer } from "@/components/bookings/countdown-timer";
+import { PublicNavbar } from "@/components/marketplace/public-navbar";
 import { createClient } from "@/lib/supabase/client";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
 
@@ -814,61 +815,7 @@ export default function PaymentInstructionPage({
   return (
     <div className="bg-background font-body-regular text-on-surface antialiased min-h-screen flex flex-col overflow-x-hidden">
       {/* HEADER */}
-      <header className="fixed top-0 w-full z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-        <div className="h-16 max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between">
-          <div className="flex items-center gap-space-md">
-            <Link className="flex items-center gap-space-sm" href="/">
-              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
-              <span className="font-headline-sm text-headline-sm text-primary tracking-tight font-bold">
-                Nusabook
-              </span>
-            </Link>
-          </div>
-
-          <nav className="hidden lg:flex items-center gap-space-lg">
-            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/explore">
-              Jelajah Wisata
-            </Link>
-            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/pesona-merapi">
-              Etalase Paket
-            </Link>
-            <span className="transition-colors text-primary font-body-semibold font-bold">
-              Instruksi Pembayaran
-            </span>
-            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/dashboard">
-              Operator Backoffice
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-space-md">
-            <div className="relative">
-              <button
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
-                type="button"
-              >
-                <MaterialIcon name="notifications" className="text-[22px]" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
-              </button>
-            </div>
-            <Link
-              href="/account"
-              className="flex items-center gap-space-sm pl-space-xs hover:opacity-90 transition-opacity"
-            >
-              <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
-                {customerName.charAt(0).toUpperCase()}
-              </div>
-              <div className="hidden md:flex flex-col text-left">
-                <span className="font-body-semibold text-body-semibold text-on-surface leading-tight font-bold">
-                  {customerName}
-                </span>
-                <span className="font-caption text-caption text-outline truncate max-w-[140px]">
-                  {agentBusinessName}
-                </span>
-              </div>
-            </Link>
-          </div>
-        </div>
-      </header>
+      <PublicNavbar />
 
       {/* TOAST NOTIFICATION */}
       {toastMessage && (

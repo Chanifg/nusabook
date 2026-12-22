@@ -8,6 +8,7 @@ import { getLocalDevStorefront } from "@/lib/local-dev-fixture";
 import { formatRupiah } from "@/lib/utils";
 import { MaterialIcon } from "@/components/ui/icon";
 import { TripImage } from "@/components/ui/trip-image";
+import { PublicNavbar } from "@/components/marketplace/public-navbar";
 
 export const revalidate = 30;
 
@@ -164,42 +165,7 @@ export default async function StorefrontPage({
   return (
     <div className="bg-surface font-body-regular text-on-surface antialiased min-h-screen">
       {/* Top Header */}
-      <header className="fixed top-0 w-full z-50 bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-        <div className="h-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 flex items-center justify-between">
-          {/* LEFT: Logo + Live badge + explore pill */}
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-space-xs">
-              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg">
-                N
-              </div>
-              <span className="font-headline-sm text-headline-sm text-primary font-bold">
-                Nusabook
-              </span>
-            </Link>
-            
-            <Link
-              href="/explore"
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:bg-primary hover:text-on-primary text-xs font-semibold transition-all"
-            >
-              <MaterialIcon name="explore" className="text-[14px]" />
-              Jelajah Wisata
-            </Link>
-          </div>
-
-          {/* RIGHT: WhatsApp CTA */}
-          <div className="flex items-center gap-space-sm">
-            <a
-              href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-secondary-container hover:bg-secondary text-on-primary font-body-semibold text-xs transition-all shadow-sm"
-            >
-              <MaterialIcon name="chat" className="text-base" />
-              <span className="hidden sm:inline">Hubungi Mitra</span>
-            </a>
-          </div>
-        </div>
-      </header>
+      <PublicNavbar />
 
       <main className="w-full pt-16 bg-surface min-h-[calc(100vh-14rem)]">
         {/* Top Breadcrumb Bar */}

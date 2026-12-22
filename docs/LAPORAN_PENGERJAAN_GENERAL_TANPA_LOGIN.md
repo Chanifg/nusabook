@@ -74,6 +74,7 @@ Pengerjaan ini membenahi pengalaman pengunjung umum (**tanpa login**) dari halam
 | `lib/date-utils.ts` | Utilitas tanggal lokal WIB (`formatLocalDateKey`) bebas pergeseran UTC dan aman untuk Client Component. |
 | `lib/bookings/retrieve-helper.ts` | Normalisasi nomor WhatsApp Indonesia dan verifikasi kecocokan kontak pemesan. |
 | `app/api/bookings/retrieve/route.ts` | Endpoint `POST` verifikasi Cek Pesanan tamu + penerbitan token HMAC & cookie `HttpOnly`. |
+| `components/marketplace/public-navbar.tsx` | Komponen Navbar publik terpusat agar seluruh halaman non-login memiliki susunan navigasi dan dropdown `Portal Akses` yang 100% seragam. |
 | `components/marketplace/booking-retrieve-modal.tsx` | Dialog modal Cek Pesanan & E-Tiket (Kode Reservasi + Email/WhatsApp). |
 | `components/marketplace/retrieve-booking-trigger.tsx` | Tombol pemicu modal Cek Pesanan untuk dipasang di Server/Client Header & halaman 404. |
 | `components/bookings/booking-stepper.tsx` | Komponen *Progress Stepper* 3-langkah seragam (`Isi Data`, `Pembayaran`, `E-Tiket Terbit`). |
@@ -93,12 +94,12 @@ Pengerjaan ini membenahi pengalaman pengunjung umum (**tanpa login**) dari halam
 | `app/layout.tsx` | Optimasi *variable font* `Plus_Jakarta_Sans` (memperbaiki `next build`) & perampingan font Material Symbols. |
 | `app/page.tsx` | Mengambil `initialCatalog` di server (`revalidate = 30`) dan meneruskannya ke `MarketplaceExplorePage`. |
 | `app/explore/page.tsx` | Navbar ringkas bebas duplikat + dropdown `Portal Akses` dinamis, modal `BookingRetrieveModal`, perbaikan kalender WIB & filter, `prefetch={false}`, dan operan `?pax=`. |
-| `app/(storefront)/[slug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()` dengan penyaringan jadwal lewat. |
+| `app/(storefront)/[slug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()`, penyaringan jadwal lewat, dan penyeragaman `PublicNavbar`. |
 | `app/(storefront)/[slug]/packages/[packageSlug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()`, *schema-resilient query*, dan penyaringan jadwal lewat. |
-| `app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx` | Pembacaan `?pax=` dari URL, penghapusan angka ulasan statis, header awal dipertahankan, dan *loading state* tombol Pesan Sekarang. |
+| `app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx` | Penyeragaman `PublicNavbar`, pemindahan *breadcrumb* ke bawah header, pembacaan `?pax=` dari URL, penghapusan angka ulasan statis, dan *loading state* tombol Pesan Sekarang. |
 | `app/(storefront)/[slug]/booking/page.tsx` | Penyeragaman Navbar & dropdown `Portal Akses` dinamis persis seperti Home, integrasi `BookingStepper` (Langkah 1) & `CountdownTimer`, serta penyembunyian akun/chip demo di mode tamu. |
-| `app/bookings/[bookingCode]/payment/page.tsx` | Integrasi `BookingStepper` (Langkah 2) & `CountdownTimer` kartu terisolasi (header awal dipertahankan). |
-| `app/bookings/[bookingCode]/page.tsx` | Integrasi `BookingStepper` (Langkah 3) dan tombol verifikasi kontak langsung pada layar akses terproteksi (header awal dipertahankan). |
+| `app/bookings/[bookingCode]/payment/page.tsx` | Penyeragaman `PublicNavbar`, integrasi `BookingStepper` (Langkah 2) & `CountdownTimer` kartu terisolasi. |
+| `app/bookings/[bookingCode]/page.tsx` | Penyeragaman `PublicNavbar` (`printHidden`), integrasi `BookingStepper` (Langkah 3), dan tombol verifikasi kontak langsung pada layar akses terproteksi. |
 | `app/not-found.tsx` | Mengarahkan tombol *Cek Pesanan Saya* ke modal verifikasi tamu (bukan ke `/account` yang wajib login). |
 | `app/api/packages/quota/route.ts` | Menggunakan `fetchPublicCatalog()` terpusat. |
 | `app/api/reviews/route.ts` | Menangani ketiadaan tabel opsional ulasan dengan respons HTTP 200 kosong yang aman (bebas error 500). |
