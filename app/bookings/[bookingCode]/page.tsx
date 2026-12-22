@@ -3,6 +3,8 @@
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { MaterialIcon } from "@/components/ui/icon";
+import { BookingStepper } from "@/components/bookings/booking-stepper";
+import { RetrieveBookingTrigger } from "@/components/marketplace/retrieve-booking-trigger";
 import { createClient } from "@/lib/supabase/client";
 import { SITE_CONFIG, buildCsWhatsappUrl } from "@/lib/config/site";
 
@@ -240,15 +242,6 @@ export default function ETicketPage({
           </nav>
 
           <div className="flex items-center gap-space-md">
-            <div className="relative">
-              <button
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
-                type="button"
-              >
-                <MaterialIcon name="notifications" className="text-[22px]" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
-              </button>
-            </div>
             <div className="flex items-center gap-space-sm pl-space-xs">
               <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
                 {customerName ? customerName.charAt(0).toUpperCase() : "U"}
@@ -267,63 +260,8 @@ export default function ETicketPage({
       {/* MAIN CONTENT */}
       <main className="w-full pt-16 bg-surface min-h-[calc(100vh-14rem)] flex-1">
         <div className="flex flex-col w-full">
-          {/* Progress Stepper Header */}
-          <div className="w-full bg-surface-container-low shadow-sm print:hidden">
-            <div className="max-w-7xl mx-auto px-6 lg:px-12 py-space-md">
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-space-sm">
-                <div className="flex items-center gap-space-sm">
-                  <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary text-on-primary">
-                    <MaterialIcon name="verified" className="text-[16px]" />
-                  </span>
-                  <div>
-                    <h1 className="font-headline-sm text-headline-sm text-primary font-bold">
-                      Konfirmasi Reservasi Resmi
-                    </h1>
-                    <p className="font-caption text-caption text-on-surface-variant">
-                      Langkah 4 dari 4: E-Tiket & Konfirmasi
-                    </p>
-                  </div>
-                </div>
-
-                {/* 4-Step Indicator */}
-                <div className="flex items-center gap-space-xs sm:gap-space-sm overflow-x-auto py-1">
-                  <div className="flex items-center gap-1.5 opacity-80">
-                    <span className="w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-caption text-caption font-semibold">
-                      <MaterialIcon name="check" className="text-[14px]" />
-                    </span>
-                    <span className="font-caption text-caption text-on-surface font-semibold hidden sm:inline">
-                      Paket & Jadwal
-                    </span>
-                  </div>
-                  <span className="w-4 h-0.5 bg-outline-variant" />
-                  <div className="flex items-center gap-1.5 opacity-80">
-                    <span className="w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-caption text-caption font-semibold">
-                      <MaterialIcon name="check" className="text-[14px]" />
-                    </span>
-                    <span className="font-caption text-caption text-on-surface font-semibold hidden sm:inline">
-                      Data Manifes
-                    </span>
-                  </div>
-                  <span className="w-4 h-0.5 bg-outline-variant" />
-                  <div className="flex items-center gap-1.5 opacity-80">
-                    <span className="w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-caption text-caption font-semibold">
-                      <MaterialIcon name="check" className="text-[14px]" />
-                    </span>
-                    <span className="font-caption text-caption text-on-surface font-semibold hidden sm:inline">
-                      Pembayaran Terkonfirmasi
-                    </span>
-                  </div>
-                  <span className="w-4 h-0.5 bg-secondary-container" />
-                  <div className="flex items-center gap-1.5 bg-surface-container-lowest px-2.5 py-1 rounded-full shadow-sm">
-                    <span className="w-6 h-6 rounded-full bg-secondary-container text-on-secondary flex items-center justify-center font-caption text-caption font-bold">
-                      4
-                    </span>
-                    <span className="font-caption text-caption text-primary font-bold">E-Tiket Terbit</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Unified 3-Step Traveloka Progress Stepper */}
+          <BookingStepper currentStep={paymentStatus === "PAID" ? 3 : 2} />
 
           {/* Main Body Content */}
           {!statusLoaded && !accessError ? (
@@ -351,17 +289,21 @@ export default function ETicketPage({
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-3">
+                  <RetrieveBookingTrigger
+                    label="Verifikasi Email / WhatsApp Pemesan"
+                    className="inline-flex items-center gap-1.5 bg-primary text-on-primary px-space-md py-2.5 rounded-xl font-body-semibold font-bold cursor-pointer"
+                  />
                   <Link
-                    href="/account"
-                    className="inline-flex items-center gap-1.5 bg-primary text-on-primary px-space-md py-2.5 rounded-xl font-body-semibold font-bold"
-                  >
-                    <span>Masuk Akun Wisatawan</span>
-                  </Link>
-                  <Link
-                    href="/explore"
+                    href="/login"
                     className="inline-flex items-center gap-1.5 bg-surface-container-high text-primary px-space-md py-2.5 rounded-xl font-body-semibold font-bold"
                   >
-                    <span>Kembali ke Explore</span>
+                    <span>Masuk Akun</span>
+                  </Link>
+                  <Link
+                    href="/"
+                    className="inline-flex items-center gap-1.5 bg-surface-container-low text-on-surface px-space-md py-2.5 rounded-xl font-body-semibold font-bold"
+                  >
+                    <span>Kembali ke Beranda</span>
                   </Link>
                 </div>
               </div>

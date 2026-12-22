@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MaterialIcon } from "@/components/ui/icon";
+import { RetrieveBookingTrigger } from "@/components/marketplace/retrieve-booking-trigger";
 
 export default function NotFound() {
   return (
@@ -19,19 +20,16 @@ export default function NotFound() {
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2 w-full">
           <Link
-            href="/explore"
+            href="/"
             className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary font-body-semibold font-bold hover:opacity-95 transition-opacity"
           >
             <MaterialIcon name="explore" className="text-[18px]" />
             <span>Jelajah Paket Wisata</span>
           </Link>
-          <Link
-            href="/account"
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-surface-container-low text-primary font-body-semibold font-bold hover:bg-surface-container transition-colors"
-          >
-            <MaterialIcon name="receipt_long" className="text-[18px]" />
-            <span>Cek Pesanan Saya</span>
-          </Link>
+          <RetrieveBookingTrigger
+            label="Cek Pesanan Saya"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-surface-container-low text-primary font-body-semibold font-bold hover:bg-surface-container transition-colors cursor-pointer"
+          />
         </div>
       </div>
     </main>

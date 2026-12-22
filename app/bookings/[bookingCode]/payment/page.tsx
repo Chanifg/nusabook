@@ -4,6 +4,9 @@ import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
+import { BookingStepper } from "@/components/bookings/booking-stepper";
+import { CountdownTimer } from "@/components/bookings/countdown-timer";
+import { RetrieveBookingTrigger } from "@/components/marketplace/retrieve-booking-trigger";
 import { createClient } from "@/lib/supabase/client";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
 
@@ -243,9 +246,9 @@ export default function PaymentInstructionPage({
   const [isUploadingProof, setIsUploadingProof] = useState<boolean>(false);
   const [proofUploadError, setProofUploadError] = useState<string | null>(null);
 
-  // Real-time countdown & booking access token
+  // Real-time countdown expiry state & booking access token
   const initialSeconds = 20 * 60;
-  const [totalSeconds, setTotalSeconds] = useState<number>(initialSeconds);
+  const [isTimerExpired, setIsTimerExpired] = useState<boolean>(false);
   const [bookingToken, setBookingToken] = useState<string>("");
 
   const getTokenQuery = (tok?: string) => {
@@ -310,7 +313,7 @@ export default function PaymentInstructionPage({
               0,
               Math.floor((new Date(bData.payment_expired_at).getTime() - Date.now()) / 1000)
             );
-            setTotalSeconds(remaining);
+            setIsTimerExpired(remaining === 0);
             if (remaining === 0 && bData.payment_status === "UNPAID") {
               fetch(`/api/bookings/${bookingCode}`, { cache: "no-store" }).catch(() => null);
               setPaymentStatus("EXPIRED");
@@ -428,7 +431,7 @@ export default function PaymentInstructionPage({
                   0,
                   Math.floor((new Date(b.payment_expired_at).getTime() - Date.now()) / 1000)
                 );
-                setTotalSeconds(remaining);
+                setIsTimerExpired(remaining === 0);
               }
               if (b.passengers && Array.isArray(b.passengers)) {
                 setPassengersList(b.passengers);
@@ -472,7 +475,7 @@ export default function PaymentInstructionPage({
         }
         if (st === "EXPIRED" || st === "CANCELLED" || st === "PAID_AFTER_EXPIRED") {
           setPaymentStatus(st);
-          setTotalSeconds(0);
+          setIsTimerExpired(true);
           clearInterval(pollInterval);
         }
       };
@@ -530,20 +533,7 @@ export default function PaymentInstructionPage({
   }, [bookingCode, router]);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTotalSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (totalSeconds === 0 && paymentStatus === "UNPAID") {
+    if (isTimerExpired && paymentStatus === "UNPAID") {
       fetch(`/api/bookings/${bookingCode}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((json) => {
@@ -556,7 +546,7 @@ export default function PaymentInstructionPage({
         })
         .catch(() => null);
     }
-  }, [totalSeconds, paymentStatus, bookingCode, router]);
+  }, [isTimerExpired, paymentStatus, bookingCode, router]);
 
   useEffect(() => {
     return () => {
@@ -696,15 +686,6 @@ export default function PaymentInstructionPage({
     }
   };
 
-  const formatClock = (seconds: number) => {
-    if (seconds <= 0) return "00:00 (Expired)";
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins < 10 ? "0" + mins : mins}:${secs < 10 ? "0" + secs : secs}`;
-  };
-
-  const progressPercent = Math.max(0, Math.min(100, (totalSeconds / initialSeconds) * 100));
-
   const triggerCheckPayment = async () => {
     setIsChecking(true);
     setCheckLabel("Memeriksa Status...");
@@ -767,7 +748,7 @@ export default function PaymentInstructionPage({
 
       if (currentStatus === "PAID_AFTER_EXPIRED") {
         setPaymentStatus("PAID_AFTER_EXPIRED");
-        setTotalSeconds(0);
+        setIsTimerExpired(true);
         setCheckLabel("Pembayaran Terlambat Tercatat");
         showToast("Pembayaran masuk setelah batas waktu habis. Tim Admin sedang meninjau refund/reschedule.");
         return;
@@ -775,7 +756,7 @@ export default function PaymentInstructionPage({
 
       if (currentStatus === "EXPIRED" || currentStatus === "CANCELLED") {
         setPaymentStatus(currentStatus);
-        setTotalSeconds(0);
+        setIsTimerExpired(true);
         setCheckLabel("Waktu Pembayaran Habis");
         showToast("Masa berlaku pembayaran telah berakhir. Silakan buat pesanan baru.");
         return;
@@ -849,31 +830,14 @@ export default function PaymentInstructionPage({
             <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/explore">
               Jelajah Wisata
             </Link>
-            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/pesona-merapi">
-              Etalase Paket
-            </Link>
             <span className="transition-colors text-primary font-body-semibold font-bold">
               Instruksi Pembayaran
             </span>
-            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/dashboard">
-              Operator Backoffice
-            </Link>
           </nav>
 
-          <div className="flex items-center gap-space-md">
-            <div className="relative">
-              <button
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
-                type="button"
-              >
-                <MaterialIcon name="notifications" className="text-[22px]" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
-              </button>
-            </div>
-            <Link
-              href="/account"
-              className="flex items-center gap-space-sm pl-space-xs hover:opacity-90 transition-opacity"
-            >
+          <div className="flex items-center gap-3">
+            <RetrieveBookingTrigger label="Cek Pesanan Lain" />
+            <div className="flex items-center gap-space-sm pl-space-xs">
               <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
                 {customerName.charAt(0).toUpperCase()}
               </div>
@@ -885,7 +849,7 @@ export default function PaymentInstructionPage({
                   {agentBusinessName}
                 </span>
               </div>
-            </Link>
+            </div>
           </div>
         </div>
       </header>
@@ -900,65 +864,8 @@ export default function PaymentInstructionPage({
 
       {/* MAIN CONTENT */}
       <main className="w-full pt-16 bg-surface min-h-[calc(100vh-14rem)] flex-1">
+        <BookingStepper currentStep={2} />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-space-lg w-full">
-          {/* 1. Stepper Alur Pemesanan Nusabook */}
-          <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm mb-space-lg">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-space-sm relative">
-              {/* Step 1: Completed */}
-              <div className="flex items-center gap-space-sm">
-                <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary shrink-0">
-                  <MaterialIcon name="check" className="text-[18px]" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-caption text-caption text-outline uppercase tracking-wider">Langkah 1</p>
-                  <p className="font-body-semibold text-body-semibold text-on-surface truncate font-bold">
-                    Paket & Jadwal
-                  </p>
-                </div>
-              </div>
-
-              {/* Step 2: Completed */}
-              <div className="flex items-center gap-space-sm">
-                <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary shrink-0">
-                  <MaterialIcon name="check" className="text-[18px]" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-caption text-caption text-outline uppercase tracking-wider">Langkah 2</p>
-                  <p className="font-body-semibold text-body-semibold text-on-surface truncate font-bold">
-                    Data & Manifes
-                  </p>
-                </div>
-              </div>
-
-              {/* Step 3: Active */}
-              <div className="flex items-center gap-space-sm bg-primary-fixed/30 p-space-xs rounded-lg">
-                <div className="w-8 h-8 rounded-full bg-primary-container flex items-center justify-center text-on-primary shrink-0 ring-4 ring-primary-fixed font-bold">
-                  3
-                </div>
-                <div className="min-w-0">
-                  <span className="font-micro-badge text-micro-badge font-bold uppercase tracking-wider text-primary">
-                    Sedang Berlangsung
-                  </span>
-                  <p className="font-body-semibold text-body-semibold text-primary truncate font-bold">
-                    Pembayaran
-                  </p>
-                </div>
-              </div>
-
-              {/* Step 4: Pending */}
-              <div className="flex items-center gap-space-sm opacity-60">
-                <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-outline shrink-0 font-bold">
-                  4
-                </div>
-                <div className="min-w-0">
-                  <p className="font-caption text-caption text-outline uppercase tracking-wider">Langkah 4</p>
-                  <p className="font-body-semibold text-body-semibold text-on-surface-variant truncate">
-                    E-Tiket & Konfirmasi
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
 
           {(paymentStatus === "EXPIRED" || paymentStatus === "PAID_AFTER_EXPIRED" || paymentStatus === "CANCELLED") && (
             <div
@@ -1055,26 +962,14 @@ export default function PaymentInstructionPage({
                   </p>
                 </div>
               ) : (
-                <div className="bg-secondary-fixed/40 p-space-sm lg:p-space-md rounded-xl flex flex-col justify-center min-w-[280px]">
-                  <div className="flex items-center justify-between gap-space-md mb-1">
-                    <div className="flex items-center gap-space-xs text-secondary font-bold">
-                      <MaterialIcon name="timer" className="text-[18px]" />
-                      <span className="font-caption text-caption uppercase tracking-wider">Sisa Waktu</span>
-                    </div>
-                    <span className="font-title-md text-title-md font-bold text-secondary tracking-widest font-mono">
-                      {formatClock(totalSeconds)}
-                    </span>
-                  </div>
-                  <div className="w-full bg-surface-container rounded-full h-2 overflow-hidden mb-1">
-                    <div
-                      className="bg-secondary-container h-full rounded-full transition-all duration-1000"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                  <p className="font-caption text-caption text-on-secondary-fixed-variant leading-tight">
-                    Kursi Anda terkunci sementara. Segera selesaikan pembayaran.
-                  </p>
-                </div>
+                <CountdownTimer
+                  variant="card"
+                  expiresAt={paymentExpiredAt}
+                  initialSeconds={initialSeconds}
+                  maxSeconds={initialSeconds}
+                  forceExpired={isTimerExpired}
+                  onExpire={() => setIsTimerExpired(true)}
+                />
               )}
             </div>
           </div>
@@ -1303,7 +1198,7 @@ export default function PaymentInstructionPage({
                         </div>
                       )}
                     </div>
-                  ) : paymentStatus === "UNPAID" && totalSeconds > 0 ? (
+                  ) : paymentStatus === "UNPAID" && !isTimerExpired ? (
                     <div className="space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
@@ -1630,7 +1525,7 @@ export default function PaymentInstructionPage({
                           return;
                         }
                         setPaymentStatus("CANCELLED");
-                        setTotalSeconds(0);
+                        setIsTimerExpired(true);
                         showToast("Pesanan dibatalkan dan kuota kursi dilepaskan kembali.");
                         setTimeout(() => router.push("/explore"), 1200);
                       } catch {

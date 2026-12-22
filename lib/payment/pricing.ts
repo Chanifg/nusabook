@@ -77,7 +77,7 @@ export async function resolveSchedulePricing(
   clientOverride?: any
 ): Promise<ResolvedSchedulePricing | null> {
   const supabase = clientOverride || (await getServerDbClient());
-  const { data: schedule, error } = (await supabase
+  let { data: schedule, error } = (await supabase
     .from("trip_schedules")
     .select(
       "id, departure_date, price_per_pax, status, deleted_at, tour_packages!inner(id, title, agent_id, is_published, deleted_at, travel_agents!inner(id, is_active))"
@@ -85,6 +85,18 @@ export async function resolveSchedulePricing(
     .eq("id", scheduleId)
     .is("deleted_at", null)
     .maybeSingle()) as { data: any; error: any };
+
+  if (error && /deleted_at|does not exist/i.test(error.message || "")) {
+    const legacyRes = (await supabase
+      .from("trip_schedules")
+      .select(
+        "id, departure_date, price_per_pax, status, tour_packages!inner(id, title, agent_id, is_published, travel_agents!inner(id, is_active))"
+      )
+      .eq("id", scheduleId)
+      .maybeSingle()) as { data: any; error: any };
+    schedule = legacyRes.data;
+    error = legacyRes.error;
+  }
 
   if (error || !schedule) {
     return null;

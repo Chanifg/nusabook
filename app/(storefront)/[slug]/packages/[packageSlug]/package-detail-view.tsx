@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
+import { BookingRetrieveModal } from "@/components/marketplace/booking-retrieve-modal";
 import { SITE_CONFIG } from "@/lib/config/site";
 
 export interface ScheduleOption {
@@ -158,6 +159,17 @@ export function PackageDetailView({
   }, []);
 
   const [paxCount, setPaxCount] = useState<number>(2);
+  const [isRetrieveModalOpen, setIsRetrieveModalOpen] = useState<boolean>(false);
+  const [isNavigatingBooking, setIsNavigatingBooking] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const rawPax = Number(new URLSearchParams(window.location.search).get("pax") || 0);
+    if (Number.isInteger(rawPax) && rawPax >= 1) {
+      const firstAvail = schedules[0]?.availableSeats || 20;
+      setPaxCount(Math.min(rawPax, Math.max(1, firstAvail)));
+    }
+  }, [schedules]);
   const [reviewFilter, setReviewFilter] = useState<"all" | "photo" | "star5">("all");
   const [reviewsList, setReviewsList] = useState<
     Array<{
@@ -255,7 +267,22 @@ export function PackageDetailView({
   const groupDiscountAmount = Math.round((rawTotal * groupDiscountPercent) / 100);
   const subtotal = rawTotal - groupDiscountAmount;
 
+  const verifiedReviewTotal = reviewsList.length > 0 ? reviewsList.length : reviews.length;
+  const verifiedRatingAvg =
+    reviewsList.length > 0
+      ? (
+          reviewsList.reduce((acc, item) => acc + Number(item.rating || 5), 0) /
+          reviewsList.length
+        ).toFixed(1)
+      : reviews.length > 0
+        ? (
+            reviews.reduce((acc, item) => acc + Number(item.rating || 5), 0) /
+            reviews.length
+          ).toFixed(1)
+        : null;
+
   const handleBooking = () => {
+    setIsNavigatingBooking(true);
     router.push(
       `/${slug}/booking?trip=${packageSlug}&scheduleId=${selectedScheduleId}&pax=${paxCount}`
     );
@@ -308,20 +335,28 @@ export function PackageDetailView({
             </div>
           </div>
 
-          <div className="flex items-center gap-space-sm">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsRetrieveModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-semibold text-caption transition-colors font-bold cursor-pointer"
+            >
+              <MaterialIcon name="confirmation_number" className="text-sm text-primary" />
+              <span>Cek Pesanan</span>
+            </button>
             <Link
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary font-body-semibold text-caption transition-colors font-bold"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary font-body-semibold text-caption transition-colors font-bold"
               href={`/${slug}`}
             >
               <MaterialIcon name="storefront" className="text-sm" />
               <span>Etalase Operator</span>
             </Link>
             <Link
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-body-semibold text-caption shadow-sm transition-all font-bold"
-              href="/dashboard"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary/25 text-primary hover:bg-primary/5 font-body-semibold text-caption transition-all font-bold"
+              href="/login"
             >
-              <MaterialIcon name="dashboard" className="text-sm" />
-              <span>Portal Mitra</span>
+              <MaterialIcon name="person" className="text-sm" />
+              <span>Masuk</span>
             </Link>
           </div>
         </div>
@@ -351,11 +386,20 @@ export function PackageDetailView({
                     {pkg.title}
                   </h1>
                   <div className="flex items-center gap-space-md mt-1.5 text-caption text-on-surface-variant flex-wrap">
-                    <div className="flex items-center gap-1 text-amber-500 font-bold">
-                      <MaterialIcon name="star" className="text-[18px] fill-current" />
-                      <span>4.9</span>
-                      <span className="text-on-surface-variant font-normal">(128 Ulasan Terverifikasi)</span>
-                    </div>
+                    {verifiedRatingAvg && verifiedReviewTotal > 0 ? (
+                      <div className="flex items-center gap-1 text-amber-500 font-bold">
+                        <MaterialIcon name="star" className="text-[18px] fill-current" />
+                        <span>{verifiedRatingAvg}</span>
+                        <span className="text-on-surface-variant font-normal">
+                          ({verifiedReviewTotal} Ulasan Terverifikasi)
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 text-on-surface-variant">
+                        <MaterialIcon name="verified_user" className="text-[18px] text-emerald-600" />
+                        <span>Jadwal Resmi Terverifikasi</span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-1">
                       <MaterialIcon name="pin_drop" className="text-[18px] text-outline" />
                       <span>{pkg.destination_city}</span>
@@ -1051,13 +1095,20 @@ export function PackageDetailView({
                   {/* Booking CTA Button (Prominent & High Converting) */}
                   <button
                     onClick={handleBooking}
-                    disabled={!selectedSchedule || selectedSchedule.isSoldOut}
+                    disabled={!selectedSchedule || selectedSchedule.isSoldOut || isNavigatingBooking}
                     type="button"
                     className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:from-slate-200 disabled:to-slate-300 disabled:text-slate-400 text-white font-bold text-base shadow-lg hover:shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                   >
-                    <MaterialIcon name="confirmation_number" className="text-xl" />
-                    <span>Pesan Sekarang</span>
-                    <MaterialIcon name="arrow_forward" className="text-xl ml-1" />
+                    <MaterialIcon
+                      name={isNavigatingBooking ? "hourglass_top" : "confirmation_number"}
+                      className={`text-xl ${isNavigatingBooking ? "animate-spin" : ""}`}
+                    />
+                    <span>
+                      {isNavigatingBooking ? "Menyiapkan Form Pemesanan..." : "Pesan Sekarang"}
+                    </span>
+                    {!isNavigatingBooking && (
+                      <MaterialIcon name="arrow_forward" className="text-xl ml-1" />
+                    )}
                   </button>
 
                   <div className="flex items-center justify-center gap-1.5 text-xs text-on-surface-variant text-center">
@@ -1117,15 +1168,23 @@ export function PackageDetailView({
 
         <button
           onClick={handleBooking}
-          disabled={!selectedSchedule || selectedSchedule.isSoldOut}
+          disabled={!selectedSchedule || selectedSchedule.isSoldOut || isNavigatingBooking}
           type="button"
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:from-slate-200 disabled:to-slate-300 disabled:text-slate-400 text-white font-bold text-sm shadow-md transition-all flex items-center gap-1.5 shrink-0"
+          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:from-slate-200 disabled:to-slate-300 disabled:text-slate-400 text-white font-bold text-sm shadow-md transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
         >
-          <MaterialIcon name="confirmation_number" className="text-lg" />
-          <span>Pesan Sekarang</span>
-          <MaterialIcon name="arrow_forward" className="text-lg" />
+          <MaterialIcon
+            name={isNavigatingBooking ? "hourglass_top" : "confirmation_number"}
+            className={`text-lg ${isNavigatingBooking ? "animate-spin" : ""}`}
+          />
+          <span>{isNavigatingBooking ? "Memproses..." : "Pesan Sekarang"}</span>
+          {!isNavigatingBooking && <MaterialIcon name="arrow_forward" className="text-lg" />}
         </button>
       </div>
+
+      <BookingRetrieveModal
+        open={isRetrieveModalOpen}
+        onClose={() => setIsRetrieveModalOpen(false)}
+      />
     </div>
   );
 }

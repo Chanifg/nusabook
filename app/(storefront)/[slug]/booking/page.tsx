@@ -4,12 +4,12 @@ import { useState, useEffect, useRef, useTransition } from "react";
 import { useRouter, useSearchParams, useParams } from "next/navigation";
 import Link from "next/link";
 import { MaterialIcon } from "@/components/ui/icon";
+import { BookingStepper } from "@/components/bookings/booking-stepper";
+import { CountdownTimer } from "@/components/bookings/countdown-timer";
 import { createClient } from "@/lib/supabase/client";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
 import {
-  DEFAULT_DEMO_CUSTOMER,
   getCustomerSession,
-  saveCustomerSession,
   getSavedTravelers,
   type CustomerProfileSession,
   type SavedTravelerItem,
@@ -48,7 +48,6 @@ export default function BookingPage() {
   const [hotelDetails, setHotelDetails] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<string>("QRIS");
 
-  const [countdownSeconds, setCountdownSeconds] = useState<number>(19 * 60 + 42);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [agreedToTerms, setAgreedToTerms] = useState<boolean>(false);
   const [scheduleUnavailableReason, setScheduleUnavailableReason] = useState<string | null>(null);
@@ -74,45 +73,20 @@ export default function BookingPage() {
     }))
   );
 
-  // Load Customer Session & Saved Travelers for 1-Click Auto-Fill
+  // Load Customer Session & Saved Travelers for 1-Click Auto-Fill (strictly when logged in)
   useEffect(() => {
     const session = getCustomerSession();
-    const travelersList = getSavedTravelers();
-    setSavedTravelers(travelersList);
     if (session) {
       setLoggedCustomer(session);
+      setSavedTravelers(getSavedTravelers());
       setCustomerName((prev) => prev || session.fullName);
       setCustomerEmail((prev) => prev || session.email);
       setCustomerWhatsapp((prev) => prev || session.phoneNumber);
+    } else {
+      setLoggedCustomer(null);
+      setSavedTravelers([]);
     }
   }, []);
-
-  const handleApplyDemoCustomer = () => {
-    if (process.env.NODE_ENV === "production") return;
-    saveCustomerSession(DEFAULT_DEMO_CUSTOMER);
-    const travelersList = getSavedTravelers();
-    setLoggedCustomer(DEFAULT_DEMO_CUSTOMER);
-    setSavedTravelers(travelersList);
-    setCustomerName(DEFAULT_DEMO_CUSTOMER.fullName);
-    setCustomerEmail(DEFAULT_DEMO_CUSTOMER.email);
-    setCustomerWhatsapp(DEFAULT_DEMO_CUSTOMER.phoneNumber);
-    if (travelersList.length > 0) {
-      setPassengers((prev) =>
-        prev.map((p, idx) => {
-          const match = travelersList[idx];
-          if (!match) return p;
-          return {
-            ...p,
-            fullName: match.fullName,
-            idCardNumber: match.idCardNumber,
-            gender: match.gender,
-            emergencyContact: match.emergencyContact,
-            notes: match.specialNotes || "",
-          };
-        })
-      );
-    }
-  };
 
   const handleApplySavedTraveler = (passengerIdx: number, traveler: SavedTravelerItem) => {
     setPassengers((prev) => {
@@ -135,73 +109,140 @@ export default function BookingPage() {
     async function fetchTripDetails() {
       try {
         const supabase = createClient();
-        let query = (supabase.from("trip_schedules") as any)
-          .select("*, tour_packages!inner(*, travel_agents!inner(*))")
-          .is("deleted_at", null)
-          .is("tour_packages.deleted_at", null);
-
-        if (scheduleId && scheduleId !== "sched-1") {
-          query = query.eq("id", scheduleId);
-        } else {
-          query = query
+        const applyScheduleFilter = (baseQuery: any) => {
+          if (scheduleId && scheduleId !== "sched-1") {
+            return baseQuery.eq("id", scheduleId);
+          }
+          return baseQuery
             .eq("tour_packages.travel_agents.slug", slug)
             .eq("status", "OPEN")
             .order("departure_date", { ascending: true })
             .limit(1);
+        };
+
+        let { data: scheduleData, error } = await applyScheduleFilter(
+          (supabase.from("trip_schedules") as any)
+            .select("*, tour_packages!inner(*, travel_agents!inner(*))")
+            .is("deleted_at", null)
+            .is("tour_packages.deleted_at", null)
+        ).maybeSingle();
+
+        if (error && /deleted_at|does not exist/i.test(error.message || "")) {
+          const legacyRes = await applyScheduleFilter(
+            (supabase.from("trip_schedules") as any).select(
+              "*, tour_packages!inner(*, travel_agents!inner(*))"
+            )
+          ).maybeSingle();
+          scheduleData = legacyRes.data;
+          error = legacyRes.error;
         }
 
-        const { data: scheduleData, error } = await query.maybeSingle();
+        const todayJakarta = new Date(Date.now() + 7 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(0, 10);
 
         if (!error && scheduleData && isMounted) {
-          const pkg = (scheduleData as any).tour_packages;
-          const agent = pkg?.travel_agents;
-
-          if (pkg?.title) {
-            setTripTitle(pkg.title);
-          }
-          if (pkg?.thumbnail_url && !String(pkg.thumbnail_url).includes("unsplash.com")) {
-            setTripThumbnailUrl(pkg.thumbnail_url);
-          }
-          if (pkg?.meeting_point) {
-            setMeetingPoint(pkg.meeting_point);
-          }
-          if (agent?.business_name) {
-            setAgentBusinessName(agent.business_name);
-          }
-          if (scheduleData.price_per_pax) {
-            setPricePerPax(Number(scheduleData.price_per_pax));
-          }
+          const depDateStr = String(scheduleData.departure_date || "").slice(0, 10);
           const dbTotal = Number((scheduleData as any).total_quota || 0);
           const dbReserved = Number((scheduleData as any).reserved_quota || 0);
           const dbBooked = Number((scheduleData as any).booked_quota || 0);
           const dbRemaining = Math.max(0, dbTotal - dbReserved - dbBooked);
-          const todayJakarta = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
-          const depDateStr = String(scheduleData.departure_date || "").slice(0, 10);
+          const isDbFutureOpen =
+            (scheduleData as any).status === "OPEN" &&
+            (!depDateStr || depDateStr >= todayJakarta) &&
+            dbRemaining > 0;
 
-          if ((scheduleData as any).status && (scheduleData as any).status !== "OPEN") {
-            setScheduleUnavailableReason("Jadwal keberangkatan ini sudah ditutup atau penuh.");
-          } else if (depDateStr && depDateStr < todayJakarta) {
-            setScheduleUnavailableReason("Tanggal keberangkatan untuk jadwal ini sudah terlewat.");
-          } else if (dbTotal > 0 && dbRemaining < pax) {
-            setScheduleUnavailableReason(`Sisa kursi tidak mencukupi (tersedia ${dbRemaining} kursi).`);
-          } else {
-            setScheduleUnavailableReason(null);
-          }
+          if (isDbFutureOpen) {
+            const pkg = (scheduleData as any).tour_packages;
+            const agent = pkg?.travel_agents;
 
-          if (scheduleData.departure_date) {
-            const dateObj = new Date(scheduleData.departure_date);
-            if (!isNaN(dateObj.getTime())) {
-              setDepartureDateText(
-                dateObj.toLocaleDateString("id-ID", {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })
-              );
+            if (pkg?.title) setTripTitle(pkg.title);
+            if (pkg?.thumbnail_url && !String(pkg.thumbnail_url).includes("unsplash.com")) {
+              setTripThumbnailUrl(pkg.thumbnail_url);
             }
+            if (pkg?.meeting_point) setMeetingPoint(pkg.meeting_point);
+            if (agent?.business_name) setAgentBusinessName(agent.business_name);
+            if (scheduleData.price_per_pax) {
+              setPricePerPax(Number(scheduleData.price_per_pax));
+            }
+            if (dbTotal > 0 && dbRemaining < pax) {
+              setScheduleUnavailableReason(
+                `Sisa kursi tidak mencukupi (tersedia ${dbRemaining} kursi).`
+              );
+            } else {
+              setScheduleUnavailableReason(null);
+            }
+            if (scheduleData.departure_date) {
+              const dateObj = new Date(scheduleData.departure_date);
+              if (!isNaN(dateObj.getTime())) {
+                setDepartureDateText(
+                  dateObj.toLocaleDateString("id-ID", {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })
+                );
+              }
+            }
+            return;
           }
-          return;
+        }
+      } catch {
+        // Fallback to public catalog quota API below
+      }
+
+      try {
+        const res = await fetch("/api/packages/quota", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          const tripParam = searchParams.get("trip") || "";
+          const detailById = data?.scheduleDetails?.[scheduleId];
+          const catalogEntry = Array.isArray(data?.catalog)
+            ? data.catalog.find(
+                (item: any) =>
+                  (tripParam && item.slug === tripParam) || item.agentSlug === slug
+              )
+            : null;
+          const resolved =
+            detailById ||
+            (catalogEntry && data?.scheduleDetails?.[catalogEntry.scheduleId]) ||
+            null;
+
+          if (resolved && isMounted) {
+            setTripTitle(resolved.tripTitle);
+            if (resolved.thumbnailUrl) setTripThumbnailUrl(resolved.thumbnailUrl);
+            if (resolved.meetingPoint) setMeetingPoint(resolved.meetingPoint);
+            if (resolved.agentBusinessName) {
+              setAgentBusinessName(resolved.agentBusinessName);
+            }
+            if (resolved.pricePerPax) setPricePerPax(Number(resolved.pricePerPax));
+            if (resolved.departureDate) {
+              const dateObj = new Date(resolved.departureDate);
+              if (!isNaN(dateObj.getTime())) {
+                setDepartureDateText(
+                  dateObj.toLocaleDateString("id-ID", {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })
+                );
+              }
+            }
+            if (resolved.isSoldOut || resolved.availableSeats <= 0) {
+              setScheduleUnavailableReason(
+                "Jadwal keberangkatan ini sudah ditutup atau penuh."
+              );
+            } else if (resolved.availableSeats < pax) {
+              setScheduleUnavailableReason(
+                `Sisa kursi tidak mencukupi (tersedia ${resolved.availableSeats} kursi).`
+              );
+            } else {
+              setScheduleUnavailableReason(null);
+            }
+            return;
+          }
         }
       } catch {
         // Handled below
@@ -253,26 +294,6 @@ export default function BookingPage() {
       });
     }
   }, [isSelfPassenger, customerName]);
-
-  // Countdown timer
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCountdownSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins < 10 ? "0" + mins : mins}:${secs < 10 ? "0" + secs : secs}`;
-  };
 
   const handlePassengerChange = (index: number, field: keyof PassengerInput, value: string) => {
     setPassengers((prev) => {
@@ -447,17 +468,9 @@ export default function BookingPage() {
           </nav>
 
           <div className="flex items-center gap-space-md">
-            <div className="hidden sm:flex items-center gap-space-xs bg-surface-container-low px-space-sm py-1.5 rounded-full text-on-surface-variant">
-              <MaterialIcon name="lock" className="text-[16px] text-primary" />
-            </div>
-            <div className="relative">
-              <button
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
-                type="button"
-              >
-                <MaterialIcon name="notifications" className="text-[22px]" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
-              </button>
+            <div className="hidden sm:flex items-center gap-1.5 bg-surface-container-low px-3 py-1.5 rounded-full text-on-surface-variant text-xs font-semibold">
+              <MaterialIcon name="lock" className="text-[15px] text-primary" />
+              <span>Reservasi Terlindungi</span>
             </div>
             <Link
               href={loggedCustomer ? "/account" : "/login"}
@@ -482,77 +495,17 @@ export default function BookingPage() {
       {/* MAIN CONTAINER */}
       <main className="w-full pt-16 bg-surface min-h-[calc(100vh-14rem)] flex-1 pb-20 lg:pb-0">
         <form onSubmit={handleSubmit} className="flex flex-col w-full">
-          {/* Progress Stepper Tracker Bar */}
-          <div className="w-full bg-surface-container-lowest shadow-[0_1px_3px_0_rgba(15,23,42,0.05)]">
-            <div className="max-w-7xl mx-auto px-6 lg:px-12 py-space-md">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-space-sm items-center">
-                {/* Step 1: Completed */}
-                <div className="flex items-center gap-space-sm">
-                  <div className="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center shrink-0">
-                    <MaterialIcon name="check" className="text-[18px] font-bold" />
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-caption text-caption text-outline">Langkah 1</span>
-                    <span className="font-body-semibold text-body-semibold text-on-surface truncate font-bold">
-                      Pilih Paket & Jadwal
-                    </span>
-                  </div>
-                </div>
-
-                {/* Step 2: Active */}
-                <div className="flex items-center gap-space-sm">
-                  <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center shrink-0 shadow-md">
-                    <span className="font-micro-badge text-micro-badge font-bold">02</span>
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-caption text-caption text-secondary-container font-semibold font-bold">
-                      Sedang Aktif
-                    </span>
-                    <span className="font-body-semibold text-body-semibold text-primary truncate font-bold">
-                      Data Pemesan & Manifes
-                    </span>
-                  </div>
-                </div>
-
-                {/* Step 3: Upcoming */}
-                <div className="flex items-center gap-space-sm opacity-60">
-                  <div className="w-8 h-8 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center shrink-0">
-                    <span className="font-micro-badge text-micro-badge font-bold">03</span>
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-caption text-caption text-outline">Langkah 3</span>
-                    <span className="font-body-regular text-body-regular text-on-surface truncate">
-                      Pembayaran
-                    </span>
-                  </div>
-                </div>
-
-                {/* Step 4: Upcoming */}
-                <div className="flex items-center gap-space-sm opacity-60">
-                  <div className="w-8 h-8 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center shrink-0">
-                    <span className="font-micro-badge text-micro-badge font-bold">04</span>
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-caption text-caption text-outline">Langkah 4</span>
-                    <span className="font-body-regular text-body-regular text-on-surface truncate">
-                      E-Tiket & Konfirmasi
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Unified 3-Step Traveloka Progress Stepper */}
+          <BookingStepper currentStep={1} />
 
           {/* Pessimistic Slot-Lock Urgency Countdown Banner */}
           <div className="w-full bg-[#fffbeb] border-b border-[#fef3c7] py-2.5 px-6 lg:px-12 text-[#92400e] text-caption font-body-semibold">
             <div className="max-w-7xl mx-auto flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <MaterialIcon name="timer" className="text-[18px] text-secondary animate-pulse" />
+                <MaterialIcon name="timer" className="text-[18px] text-secondary" />
                 <span>
                   Sisa Waktu Kunci Kuota Kursi:{" "}
-                  <strong id="lock-timer" className="text-secondary font-bold font-mono">
-                    {formatTimer(countdownSeconds)}
-                  </strong>
+                  <CountdownTimer initialSeconds={19 * 60 + 42} variant="inline" />
                 </span>
               </div>
             </div>
@@ -622,20 +575,11 @@ export default function BookingPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                        {process.env.NODE_ENV !== "production" && (
-                          <button
-                            type="button"
-                            onClick={handleApplyDemoCustomer}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary-fixed/50 hover:bg-secondary-fixed text-secondary text-xs font-bold cursor-pointer"
-                          >
-                            <MaterialIcon name="bolt" className="text-sm" />
-                            <span>Auto-Fill Akun Pelanggan</span>
-                          </button>
-                        )}
                         <Link
                           href={`/login?role=customer&redirect=${encodeURIComponent(`/${slug}/booking?scheduleId=${scheduleId}&pax=${pax}`)}`}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-on-primary text-xs font-bold shadow-xs hover:bg-primary-container transition-colors"
                         >
+                          <MaterialIcon name="login" className="text-sm" />
                           <span>Masuk Akun</span>
                         </Link>
                       </div>

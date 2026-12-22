@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import MarketplaceExplorePage from "./explore/page";
+import { fetchPublicCatalog, type PublicCatalogItem } from "@/lib/catalog-query";
+
+export const revalidate = 30;
 
 export const metadata: Metadata = {
   title: "Nusabook - Booking Open Trip & Private Trip Resmi Indonesia",
@@ -15,6 +18,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
-  return <MarketplaceExplorePage />;
+export default async function HomePage() {
+  let initialCatalog: PublicCatalogItem[] | undefined = undefined;
+  try {
+    const result = await fetchPublicCatalog();
+    initialCatalog = result.catalog;
+  } catch {
+    initialCatalog = undefined;
+  }
+
+  return <MarketplaceExplorePage initialCatalog={initialCatalog} />;
 }

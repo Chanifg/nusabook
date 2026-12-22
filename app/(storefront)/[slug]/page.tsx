@@ -1,10 +1,113 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicReadClient } from "@/lib/supabase/public";
+import { findCatalogAgent } from "@/lib/catalog-data";
+import { getJakartaTodayDateString } from "@/lib/payment/pricing";
 import { formatRupiah } from "@/lib/utils";
 import { MaterialIcon } from "@/components/ui/icon";
 import { TripImage } from "@/components/ui/trip-image";
+import { RetrieveBookingTrigger } from "@/components/marketplace/retrieve-booking-trigger";
+
+export const revalidate = 30;
+
+const getStorefrontBundle = cache(async (slug: string) => {
+  const supabase = createPublicReadClient();
+  const [agentRes, primaryPkgRes] = await Promise.all([
+    supabase
+      .from("travel_agents")
+      .select("*")
+      .eq("slug", slug)
+      .eq("is_active", true)
+      .maybeSingle(),
+    (supabase.from("tour_packages") as any)
+      .select("*, trip_schedules(*), travel_agents!inner(slug, is_active)")
+      .eq("travel_agents.slug", slug)
+      .eq("travel_agents.is_active", true)
+      .eq("is_published", true)
+      .is("deleted_at", null),
+  ]);
+
+  let pkgRows = primaryPkgRes.data as any[];
+  if (
+    primaryPkgRes.error &&
+    /deleted_at|does not exist/i.test(primaryPkgRes.error.message || "")
+  ) {
+    const legacyPkgRes = await (supabase.from("tour_packages") as any)
+      .select("*, trip_schedules(*), travel_agents!inner(slug, is_active)")
+      .eq("travel_agents.slug", slug)
+      .eq("travel_agents.is_active", true)
+      .eq("is_published", true);
+    pkgRows = (legacyPkgRes.data as any[]) || [];
+  }
+
+  let agentData = agentRes.data as any;
+  const packagesMap = new Map<string, any>();
+  for (const pkg of pkgRows || []) {
+    packagesMap.set(pkg.slug, {
+      ...pkg,
+      trip_schedules: (pkg.trip_schedules || []).filter((sch: any) => !sch.deleted_at),
+    });
+  }
+
+  const catalogAgent = findCatalogAgent(slug);
+  if (catalogAgent && catalogAgent.slug.toLowerCase() === slug.toLowerCase()) {
+    if (!agentData) {
+      agentData = {
+        id: catalogAgent.id,
+        business_name: catalogAgent.business_name,
+        slug: catalogAgent.slug,
+        city: catalogAgent.city,
+        office_address: catalogAgent.office_address,
+        whatsapp_number: catalogAgent.whatsapp_number,
+        description: catalogAgent.description,
+        is_verified: catalogAgent.is_verified,
+        is_active: true,
+        banner_url: catalogAgent.packages[0]?.thumbnail_url || "/images/trips/borobudur-merapi.jpg",
+      };
+    }
+
+    const today = getJakartaTodayDateString();
+    for (const cPkg of catalogAgent.packages) {
+      const existing = packagesMap.get(cPkg.slug);
+      const hasFutureDbSchedule =
+        existing &&
+        Array.isArray(existing.trip_schedules) &&
+        existing.trip_schedules.some(
+          (s: any) => String(s.departure_date || "").slice(0, 10) >= today && s.status === "OPEN"
+        );
+
+      if (!hasFutureDbSchedule) {
+        packagesMap.set(cPkg.slug, {
+          id: cPkg.id,
+          title: cPkg.title,
+          slug: cPkg.slug,
+          category: cPkg.category,
+          duration_days: cPkg.duration_days,
+          duration_nights: cPkg.duration_nights,
+          destination_city: cPkg.destination_city,
+          meeting_point: cPkg.meeting_point,
+          description: cPkg.description,
+          thumbnail_url: cPkg.thumbnail_url,
+          gallery_urls: cPkg.gallery_urls,
+          trip_schedules: cPkg.schedules.map((s) => ({
+            id: s.id,
+            departure_date: s.departureDate,
+            return_date: s.returnDate,
+            total_quota: s.totalQuota,
+            reserved_quota: s.reservedQuota,
+            booked_quota: s.bookedQuota,
+            price_per_pax: s.pricePerPax,
+            status: s.status,
+          })),
+        });
+      }
+    }
+  }
+
+  return { agentData, packages: Array.from(packagesMap.values()) };
+});
 
 export async function generateMetadata({
   params,
@@ -16,14 +119,7 @@ export async function generateMetadata({
   let description = "Jelajahi paket Open Trip & Private Trip resmi dengan kuota real-time di Nusabook.";
 
   try {
-    const supabase = await createClient();
-    const { data: agent } = (await supabase
-      .from("travel_agents")
-      .select("business_name, city, description")
-      .eq("slug", slug)
-      .eq("is_active", true)
-      .maybeSingle()) as { data: any };
-
+    const { agentData: agent } = await getStorefrontBundle(slug);
     if (agent) {
       title = `${agent.business_name} (${agent.city})`;
       description = agent.description || description;
@@ -45,29 +141,8 @@ export default async function StorefrontPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await createClient();
-
-  // Query agent and published non-deleted packages strictly from PostgreSQL
-  const [agentRes, pkgRes] = await Promise.all([
-    supabase
-      .from("travel_agents")
-      .select("*")
-      .eq("slug", slug)
-      .eq("is_active", true)
-      .maybeSingle(),
-    (supabase.from("tour_packages") as any)
-      .select("*, trip_schedules(*), travel_agents!inner(slug, is_active)")
-      .eq("travel_agents.slug", slug)
-      .eq("travel_agents.is_active", true)
-      .eq("is_published", true)
-      .is("deleted_at", null),
-  ]);
-
-  const agentData = agentRes.data as any;
-  const packages: any[] = ((pkgRes.data as any[]) || []).map((pkg) => ({
-    ...pkg,
-    trip_schedules: (pkg.trip_schedules || []).filter((sch: any) => !sch.deleted_at),
-  }));
+  const supabase = createPublicReadClient();
+  const { agentData, packages } = await getStorefrontBundle(slug);
 
   if (!agentData) {
     notFound();
@@ -140,8 +215,15 @@ export default async function StorefrontPage({
             </Link>
           </div>
 
-          {/* RIGHT: WhatsApp CTA */}
-          <div className="flex items-center gap-space-sm">
+          {/* RIGHT: Guest Actions + WhatsApp CTA */}
+          <div className="flex items-center gap-2">
+            <RetrieveBookingTrigger />
+            <Link
+              href="/login"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary/25 text-primary hover:bg-primary/5 font-body-semibold text-xs transition-colors font-bold"
+            >
+              Masuk
+            </Link>
             <a
               href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`}
               target="_blank"
@@ -383,6 +465,7 @@ export default async function StorefrontPage({
                         </div>
                         <Link
                           href={`/${slug}/packages/${pkg.slug}`}
+                          prefetch={false}
                           className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-body-semibold text-xs transition-colors shadow-sm"
                         >
                           Pesan Tiket

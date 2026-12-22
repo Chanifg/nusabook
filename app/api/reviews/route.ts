@@ -29,6 +29,13 @@ export async function GET(request: Request) {
 
     const { data, error } = await query;
     if (error) {
+      if (/does not exist|schema cache|reviews/i.test(error.message || "")) {
+        return NextResponse.json({
+          reviews: [],
+          averageRating: 0,
+          totalReviews: 0,
+        });
+      }
       return NextResponse.json(
         { reviews: [], averageRating: 0, totalReviews: 0, error: error.message },
         { status: 500 }
