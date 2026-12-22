@@ -356,12 +356,12 @@ function AdminShellInner({
                 aria-label="Menu profil Super Admin"
                 className="flex items-center gap-2.5 min-h-[44px] min-w-[44px] px-2 py-1 rounded-xl hover:bg-surface-container-high transition-colors cursor-pointer"
               >
-                <div className="text-right hidden sm:block">
-                  <p className="text-xs font-bold text-on-surface leading-tight">
+                <div className="text-right hidden sm:block max-w-[200px]">
+                  <p className="text-xs font-bold text-on-surface leading-tight truncate">
                     {adminName}
                   </p>
-                  <p className="text-[11px] text-on-surface-variant">
-                    Super Admin
+                  <p className="text-[11px] text-on-surface-variant truncate">
+                    {adminEmail || "Super Admin"}
                   </p>
                 </div>
                 <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold text-xs shadow-sm shrink-0">

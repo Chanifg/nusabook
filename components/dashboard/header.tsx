@@ -109,12 +109,12 @@ export function Header({
           <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
             {initials}
           </div>
-          <div className="hidden sm:flex flex-col text-left">
-            <span className="font-body-semibold text-body-semibold leading-tight text-on-surface">
+          <div className="hidden sm:flex flex-col text-left max-w-[200px]">
+            <span className="font-body-semibold text-body-semibold leading-tight text-on-surface truncate">
               {userName}
             </span>
-            <span className="font-caption text-caption text-on-surface-variant">
-              Pemilik Usaha
+            <span className="font-caption text-caption text-on-surface-variant truncate">
+              {userEmail || "Pemilik Usaha"}
             </span>
           </div>
           <MaterialIcon

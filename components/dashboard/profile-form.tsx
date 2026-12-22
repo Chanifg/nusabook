@@ -356,6 +356,12 @@ export function ProfileForm({ profile, agent, userEmail }: ProfileFormProps) {
                     ID: NSB-{agent.id.slice(0, 6).toUpperCase()}
                   </span>
                 )}
+                {userEmail && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/80 text-xs font-medium border border-black/10">
+                    <MaterialIcon name="mail" className="text-xs" />
+                    {userEmail}
+                  </span>
+                )}
               </div>
               <p className="text-xs sm:text-sm opacity-85 mt-0.5">
                 {isVerified
@@ -833,7 +839,7 @@ export function ProfileForm({ profile, agent, userEmail }: ProfileFormProps) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
                   <div className="flex flex-col gap-1.5 md:col-span-2">
                     <label className="font-body-semibold text-body-semibold text-on-surface text-sm">
-                      Email Login Akun
+                      Email
                     </label>
                     <input
                       type="email"
