@@ -58,6 +58,7 @@ export type Database = {
           bank_name: string;
           bank_account_number: string;
           bank_account_name: string;
+          cancellation_policy: string | null;
           is_verified: boolean;
           is_active: boolean;
           created_at: string;
@@ -78,6 +79,7 @@ export type Database = {
           bank_name: string;
           bank_account_number: string;
           bank_account_name: string;
+          cancellation_policy?: string | null;
           is_verified?: boolean;
           is_active?: boolean;
           created_at?: string;
@@ -98,6 +100,7 @@ export type Database = {
           bank_name?: string;
           bank_account_number?: string;
           bank_account_name?: string;
+          cancellation_policy?: string | null;
           is_verified?: boolean;
           is_active?: boolean;
           created_at?: string;
