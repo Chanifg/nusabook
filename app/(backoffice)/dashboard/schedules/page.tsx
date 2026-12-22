@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getBackofficeContext } from "@/lib/backoffice/context";
 import {
   SchedulesList,
   type ScheduleWithPackage,
@@ -12,24 +12,10 @@ export const metadata = {
 };
 
 export default async function SchedulesPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: agent } = await supabase
-    .from("travel_agents")
-    .select("id")
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const { supabase, agent } = await getBackofficeContext();
 
   if (!agent) {
-    redirect("/login");
+    redirect("/dashboard/profile");
   }
 
   // 1. Fetch active non-deleted packages of this agent for selection
@@ -45,8 +31,6 @@ export default async function SchedulesPage() {
   }));
 
   const packageIds = packages.map((p) => p.id);
-
-  // 2. Fetch trip schedules belonging to these packages
   let schedules: ScheduleWithPackage[] = [];
 
   if (packageIds.length > 0) {

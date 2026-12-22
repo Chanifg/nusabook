@@ -1,14 +1,23 @@
-import type { PaymentGateway, CreateInvoiceParams, InvoiceResult, CallbackVerificationResult } from "./types";
+import type {
+  PaymentGateway,
+  CreateInvoiceParams,
+  InvoiceResult,
+  CallbackVerificationResult,
+} from "./types";
+import { getPlatformPaymentAccounts } from "./platform-accounts";
 
 export class ManualTransferProvider implements PaymentGateway {
   name = "manual_transfer";
 
   async createInvoice(params: CreateInvoiceParams): Promise<InvoiceResult> {
-    const expiresAt = new Date(Date.now() + (params.expiryMinutes || 120) * 60 * 1000).toISOString();
+    const expiresAt = new Date(
+      Date.now() + (params.expiryMinutes || 20) * 60 * 1000
+    ).toISOString();
+    const accounts = getPlatformPaymentAccounts();
     const bank = params.bankDetails || {
-      bankName: "BCA",
-      accountNumber: "8820192831",
-      accountName: "Nusabook Rekber Mitra",
+      bankName: accounts.banks[0].bankName,
+      accountNumber: accounts.banks[0].accountNumber,
+      accountName: accounts.banks[0].accountName,
     };
 
     return {
@@ -17,12 +26,13 @@ export class ManualTransferProvider implements PaymentGateway {
       paymentMethod: "MANUAL_BANK_TRANSFER",
       amount: params.amount,
       expiresAt,
+      qrCodeUrl: accounts.qris.imageUrl,
       instructions: [
-        `Silakan transfer ke Bank ${bank.bankName}`,
+        `Transfer melalui QRIS (${accounts.qris.merchantName}) atau Bank ${bank.bankName}`,
         `Nomor Rekening: ${bank.accountNumber}`,
         `Atas Nama: ${bank.accountName}`,
-        `Jumlah Persis: Rp ${params.amount.toLocaleString("id-ID")}`,
-        "Setelah transfer, unggah bukti transfer di halaman verifikasi atau kirim ke WhatsApp resmi agen.",
+        `Nominal Persis (termasuk kode unik): Rp ${params.amount.toLocaleString("id-ID")}`,
+        "Unggah bukti transfer di halaman pembayaran agar pesanan segera diverifikasi oleh Super Admin.",
       ],
     };
   }

@@ -246,6 +246,8 @@ export type Database = {
           total_pax: number;
           price_per_pax: number;
           total_amount: number;
+          unique_code?: number;
+          payable_amount?: number | null;
           platform_fee: number;
           agent_payout_amount: number;
           payment_status: BookingStatus;

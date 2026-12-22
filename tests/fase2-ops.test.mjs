@@ -37,7 +37,7 @@ test("Fase 2 Backoffice Real DB: manifest, escrow, dashboard KPI, and manual mod
 
   const escrowView = fs.readFileSync("components/dashboard/escrow-view.tsx", "utf8");
   assert.doesNotMatch(escrowView, /INITIAL_PAYOUTS|115830000|32670000|218450000/);
-  assert.match(escrowView, /\/api\/dashboard\/payouts/);
+  assert.match(escrowView, /\/api\/(dashboard\/payouts|payouts\/request)/);
 
   const dashboardPage = fs.readFileSync("app/(backoffice)/dashboard/page.tsx", "utf8");
   assert.doesNotMatch(dashboardPage, /148500000|384|Bambang Pamungkas/);

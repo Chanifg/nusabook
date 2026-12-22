@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPaymentGateway } from "@/lib/payment";
+import { getPlatformSettings } from "@/lib/platform/settings";
 import { getNotificationProvider } from "@/lib/notifications";
 import { getServerDbClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -115,11 +116,23 @@ export async function POST(request: Request) {
       resolvedCustomerId = customerId;
     }
 
+    const settings = await getPlatformSettings();
+    if (settings.maintenanceMode) {
+      return NextResponse.json(
+        {
+          error:
+            settings.maintenanceMessage ||
+            "Sistem sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.",
+        },
+        { status: 503 }
+      );
+    }
+
     // 2. Database Idempotency Check (replay existing active booking + payment)
     if (idempotencyKey) {
       const { data: existingDb } = await (supabase.from("bookings") as any)
         .select(
-          "id, booking_code, payment_status, payment_method, payment_reference, total_amount, payment_expired_at, payments(qris_url, checkout_url, instructions)"
+          "id, booking_code, payment_status, payment_method, payment_reference, total_amount, unique_code, payable_amount, payment_expired_at, payments(qris_url, checkout_url, instructions)"
         )
         .eq("idempotency_key", idempotencyKey)
         .maybeSingle();
@@ -139,6 +152,8 @@ export async function POST(request: Request) {
             idempotentReplay: true,
             bookingCode: existingDb.booking_code,
             bookingId: existingDb.id,
+            uniqueCode: Number(existingDb.unique_code || 0),
+            payableAmount: Number(existingDb.payable_amount || existingDb.total_amount),
             accessToken,
             invoice: {
               invoiceId: existingDb.payment_reference || `INV-${existingDb.booking_code}`,
@@ -147,7 +162,7 @@ export async function POST(request: Request) {
               paymentUrl: payRow?.checkout_url || undefined,
               instructions: payRow?.instructions || undefined,
               paymentMethod: existingDb.payment_method,
-              amount: Number(existingDb.total_amount),
+              amount: Number(existingDb.payable_amount || existingDb.total_amount),
               expiresAt: existingDb.payment_expired_at,
             },
             redirectUrl: `/bookings/${existingDb.booking_code}/payment?token=${accessToken}`,
@@ -208,7 +223,10 @@ export async function POST(request: Request) {
     const bookingCode = generateSecureBookingCode();
     const bookingId = crypto.randomUUID();
     const pendingExternalId = `PENDING-${bookingCode}`;
-    const provisionalExpiry = new Date(Date.now() + 20 * 60 * 1000).toISOString();
+    const ttlMinutes = settings.bookingTtlMinutes || 20;
+    const provisionalExpiry = new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString();
+    const uniqueCode = 0;
+    const payableAmount = totalAmount;
 
     const passengerRows = passengers.map((p: any) => ({
       id: crypto.randomUUID(),
@@ -222,13 +240,13 @@ export async function POST(request: Request) {
 
     const invoiceRequestPayload = {
       bookingCode,
-      amount: totalAmount,
+      amount: payableAmount,
       customerName: String(customerName).trim(),
       customerEmail: String(customerEmail).trim(),
       customerPhone: String(customerWhatsapp).trim(),
       tripTitle,
       paymentMethod: targetMethod,
-      expiryMinutes: 20,
+      expiryMinutes: ttlMinutes,
     };
 
     const { data: txResult, error: txError } = await (supabase.rpc as any)(
@@ -393,6 +411,8 @@ export async function POST(request: Request) {
         success: true,
         bookingCode,
         bookingId,
+        uniqueCode,
+        payableAmount,
         accessToken,
         invoice,
         redirectUrl: `/bookings/${bookingCode}/payment?token=${accessToken}`,

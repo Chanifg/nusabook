@@ -1,133 +1,110 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { isSuperAdminRole } from "@/lib/auth/guards";
-import { maskNik } from "@/lib/security/pdp-crypto";
-import { PassengerTable, PassengerManifestData } from "@/components/manifest/passenger-table";
+import { notFound, redirect } from "next/navigation";
+import { getBackofficeContext } from "@/lib/backoffice/context";
+import {
+  PassengerTable,
+  PassengerManifestData,
+} from "@/components/manifest/passenger-table";
 import { PrintButton } from "@/components/manifest/print-button";
 import { BroadcastModal } from "@/components/manifest/broadcast-modal";
 import { MaterialIcon } from "@/components/ui/icon";
+import { maskNik } from "@/lib/security/pdp-crypto";
 
 interface ManifestPageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function ManifestPage({ params }: ManifestPageProps) {
-  const { id } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const [{ data: profile }, { data: agent }] = await Promise.all([
-    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    supabase
-      .from("travel_agents")
-      .select("id, business_name, office_address, city, whatsapp_number")
-      .eq("owner_id", user.id)
-      .maybeSingle(),
-  ]);
-
-  const isSuperAdmin = isSuperAdminRole(profile?.role);
-  if (!isSuperAdmin && !agent) {
-    redirect("/dashboard");
-  }
-
-  const { data: schedule } = await (supabase.from("trip_schedules") as any)
-    .select(
-      "id, departure_date, return_date, total_quota, reserved_quota, booked_quota, status, deleted_at, tour_packages!inner(id, title, destination_city, meeting_point, agent_id, deleted_at, travel_agents(business_name, office_address, city, whatsapp_number))"
-    )
-    .eq("id", id)
-    .is("deleted_at", null)
-    .maybeSingle();
-
-  if (!schedule || !schedule.tour_packages || schedule.tour_packages.deleted_at) {
-    redirect("/dashboard/schedules");
-  }
-
-  if (!isSuperAdmin && agent && schedule.tour_packages.agent_id !== agent.id) {
-    redirect("/dashboard/schedules");
-  }
-
-  const pkg = schedule.tour_packages;
-  const ownerAgent = agent || pkg.travel_agents || {};
-
-  const { data: paidBookings } = await (supabase.from("bookings") as any)
-    .select(
-      `
-      id,
-      booking_code,
-      customer_name,
-      customer_whatsapp,
-      payment_status,
-      booking_passengers (
-        id,
-        full_name,
-        gender,
-        id_card_number,
-        phone_number,
-        special_notes,
-        is_checked_in,
-        checked_in_at
-      )
-    `
-    )
-    .eq("schedule_id", id)
-    .eq("payment_status", "PAID")
-    .order("created_at", { ascending: true });
-
-  const passengers: PassengerManifestData[] = [];
-  for (const b of paidBookings || []) {
-    for (const p of b.booking_passengers || []) {
-      passengers.push({
-        id: p.id,
-        bookingId: b.id,
-        fullName: p.full_name,
-        gender: p.gender === "FEMALE" ? "FEMALE" : "MALE",
-        idCardNumber: p.id_card_number ? maskNik(String(p.id_card_number)) : null,
-        phoneNumber: p.phone_number || b.customer_whatsapp || "-",
-        isCheckedIn: Boolean(p.is_checked_in),
-        checkedInAt: p.checked_in_at || null,
-        bookingCode: b.booking_code,
-        customerName: b.customer_name,
-        specialNotes: p.special_notes || null,
-      });
-    }
-  }
-
-  let formattedDate = String(schedule.departure_date || "-");
+function formatDateIndo(dateStr?: string | null): string {
+  if (!dateStr) return "-";
   try {
-    formattedDate = new Date(schedule.departure_date).toLocaleDateString("id-ID", {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString("id-ID", {
       weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric",
     });
   } catch {
-    // retain raw date string
+    return dateStr;
+  }
+}
+
+export default async function ManifestPage({ params }: ManifestPageProps) {
+  const { id } = await params;
+  const { supabase, agent } = await getBackofficeContext();
+
+  if (!agent) {
+    redirect("/dashboard/profile");
+  }
+
+  const [{ data: scheduleRow }, { data: bookingsData }] = await Promise.all([
+    supabase
+      .from("trip_schedules")
+      .select(
+        "id, departure_date, return_date, total_quota, reserved_quota, booked_quota, status, tour_package:tour_packages(id, agent_id, title, destination_city, meeting_point)"
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    supabase
+      .from("bookings")
+      .select(
+        "id, booking_code, customer_name, customer_whatsapp, payment_status, booking_passengers(id, full_name, gender, id_card_number, phone_number, is_checked_in, checked_in_at, special_notes)"
+      )
+      .eq("schedule_id", id)
+      .eq("agent_id", agent.id)
+      .eq("payment_status", "PAID")
+      .order("created_at", { ascending: true }),
+  ]);
+
+  const rawSchedule = scheduleRow as any;
+  const pkg = Array.isArray(rawSchedule?.tour_package)
+    ? rawSchedule.tour_package[0]
+    : rawSchedule?.tour_package;
+
+  if (!rawSchedule || !pkg || pkg.agent_id !== agent.id) {
+    notFound();
+  }
+
+  const passengers: PassengerManifestData[] = [];
+  for (const booking of (bookingsData || []) as any[]) {
+    const paxList = Array.isArray(booking.booking_passengers)
+      ? booking.booking_passengers
+      : [];
+    for (const pax of paxList) {
+      passengers.push({
+        id: pax.id,
+        bookingId: booking.id,
+        fullName: pax.full_name || booking.customer_name || "Peserta",
+        gender: pax.gender === "FEMALE" ? "FEMALE" : "MALE",
+        idCardNumber: pax.id_card_number || null,
+        phoneNumber: pax.phone_number || booking.customer_whatsapp || null,
+        isCheckedIn: Boolean(pax.is_checked_in),
+        checkedInAt: pax.checked_in_at || null,
+        bookingCode: booking.booking_code,
+        customerName: booking.customer_name,
+        specialNotes: pax.special_notes || null,
+      });
+    }
   }
 
   const agentDetails = {
-    businessName: ownerAgent.business_name || "Mitra Resmi Nusabook",
-    officeAddress: `${ownerAgent.office_address || "Kantor Operasional"}, ${ownerAgent.city || "Indonesia"}`,
-    contact: ownerAgent.whatsapp_number || "-",
+    businessName: agent.business_name,
+    officeAddress: agent.office_address || "-",
+    city: agent.city || "Indonesia",
+    contact: agent.whatsapp_number || "-",
   };
 
   const scheduleDetails = {
-    id: schedule.id,
-    title: pkg.title || "Paket Wisata Nusabook",
+    id: rawSchedule.id,
+    title: pkg.title || "Paket Wisata",
     destination: pkg.destination_city || "-",
-    departureDate: formattedDate,
-    departureTime: "Sesuai Jadwal Keberangkatan",
+    departureDate: formatDateIndo(rawSchedule.departure_date),
+    departureTime: "Sesuai Itinerary",
     meetingPoint: pkg.meeting_point || "-",
-    totalQuota: Number(schedule.total_quota || 0),
-    bookedQuota: Number(schedule.booked_quota || passengers.length),
-    status: schedule.status === "OPEN" ? "Terbuka" : String(schedule.status || "Terjadwal"),
+    totalQuota: Number(rawSchedule.total_quota || 0),
+    bookedQuota: Number(rawSchedule.booked_quota || passengers.length),
+    status: rawSchedule.status || "OPEN",
   };
 
   return (
@@ -157,7 +134,7 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
                   BATCH: {scheduleDetails.id.slice(0, 8).toUpperCase()}
                 </span>
                 <span className="bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2 py-0.5 rounded flex items-center gap-1 border border-emerald-200/60">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   {scheduleDetails.status}
                 </span>
               </div>
@@ -219,20 +196,20 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#F57C00]" />
                 <span className="font-semibold text-slate-800">
-                  {passengers.length} / {scheduleDetails.totalQuota} Peserta Lunas
+                  {scheduleDetails.bookedQuota} / {scheduleDetails.totalQuota} Kursi Terisi
                 </span>
               </div>
               <span className="text-slate-300">|</span>
               <div className="flex items-center gap-1 text-slate-600">
-                <MaterialIcon name="verified_user" className="text-sm text-[#0D47A1]" />
-                <span>Data Tersinkronisasi PostgreSQL</span>
+                <MaterialIcon name="group" className="text-sm text-[#0D47A1]" />
+                <span>{passengers.length} Peserta Lunas Tercatat</span>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
-              <span>Status Sinkron:</span>
+              <span>Sumber Data:</span>
               <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/50">
-                LIVE DATABASE
+                LIVE SUPABASE
               </span>
             </div>
           </div>
@@ -254,7 +231,8 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
               </div>
               <p className="text-xs text-blue-100/90 leading-relaxed">
                 Nomor Induk Kependudukan (NIK) penumpang disensor secara default demi menjaga
-                kerahasiaan data identitas peserta berstatus PAID.
+                kerahasiaan data identitas. Tampilkan data lengkap hanya untuk kebutuhan audit resmi
+                di pos pintu masuk wisata.
               </p>
             </div>
           </div>
@@ -275,8 +253,12 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
             <h2 className="text-xl font-extrabold uppercase tracking-tight text-slate-900">
               {agentDetails.businessName}
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5">{agentDetails.officeAddress}</p>
-            <p className="text-xs text-slate-600">Kontak Layanan: {agentDetails.contact}</p>
+            <p className="text-xs text-slate-600 mt-0.5">
+              {agentDetails.officeAddress}
+            </p>
+            <p className="text-xs text-slate-600">
+              Kontak Layanan: {agentDetails.contact}
+            </p>
           </div>
 
           <div className="text-right">
@@ -294,21 +276,35 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
 
         <div className="grid grid-cols-4 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs mb-4">
           <div>
-            <span className="text-[10px] uppercase font-bold text-slate-500 block">Paket Wisata:</span>
-            <span className="font-bold text-slate-900 block mt-0.5">{scheduleDetails.title}</span>
-          </div>
-          <div>
-            <span className="text-[10px] uppercase font-bold text-slate-500 block">Tanggal Keberangkatan:</span>
-            <span className="font-semibold text-slate-900 block mt-0.5">{scheduleDetails.departureDate}</span>
-          </div>
-          <div>
-            <span className="text-[10px] uppercase font-bold text-slate-500 block">Titik Kumpul:</span>
-            <span className="font-semibold text-slate-900 block mt-0.5">{scheduleDetails.meetingPoint}</span>
-          </div>
-          <div>
-            <span className="text-[10px] uppercase font-bold text-slate-500 block">Peserta Lunas:</span>
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">
+              Paket Wisata:
+            </span>
             <span className="font-bold text-slate-900 block mt-0.5">
-              {passengers.length} / {scheduleDetails.totalQuota} Pax
+              {scheduleDetails.title}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">
+              Tanggal Keberangkatan:
+            </span>
+            <span className="font-semibold text-slate-900 block mt-0.5">
+              {scheduleDetails.departureDate}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">
+              Titik Kumpul:
+            </span>
+            <span className="font-semibold text-slate-900 block mt-0.5">
+              {scheduleDetails.meetingPoint}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">
+              Kapasitas Peserta:
+            </span>
+            <span className="font-bold text-slate-900 block mt-0.5">
+              {scheduleDetails.bookedQuota} / {scheduleDetails.totalQuota} Pax Terdaftar
             </span>
           </div>
         </div>
@@ -325,33 +321,79 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {passengers.map((p, idx) => (
-              <tr key={p.id} className="border-b border-slate-200">
-                <td className="py-2 px-2 text-center font-bold border-r border-slate-200">{idx + 1}</td>
-                <td className="py-2 px-3 border-r border-slate-200">
-                  <div className="font-bold text-slate-900">{p.fullName}</div>
-                  <div className="text-[10px] text-slate-500">
-                    {p.gender === "MALE" ? "Laki-laki" : "Perempuan"} | Booking: {p.bookingCode}
-                  </div>
+            {passengers.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-6 text-center text-slate-500">
+                  Belum ada peserta terdaftar untuk jadwal keberangkatan ini.
                 </td>
-                <td className="py-2 px-3 font-mono border-r border-slate-200">{p.idCardNumber || "-"}</td>
-                <td className="py-2 px-3 font-mono border-r border-slate-200">{p.phoneNumber || "-"}</td>
-                <td className="py-2 px-3 text-center border-r border-slate-200">
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                      p.isCheckedIn
-                        ? "text-emerald-700 bg-emerald-50 border border-emerald-300"
-                        : "text-slate-600 bg-slate-100"
-                    }`}
-                  >
-                    {p.isCheckedIn ? "Hadir" : "Belum"}
-                  </span>
-                </td>
-                <td className="py-2 px-3 text-center h-10"></td>
               </tr>
-            ))}
+            ) : (
+              passengers.map((p, idx) => (
+                <tr key={p.id} className="border-b border-slate-200">
+                  <td className="py-2 px-2 text-center font-bold border-r border-slate-200">
+                    {idx + 1}
+                  </td>
+                  <td className="py-2 px-3 border-r border-slate-200">
+                    <div className="font-bold text-slate-900">{p.fullName}</div>
+                    <div className="text-[10px] text-slate-500">
+                      {p.gender === "MALE" ? "Laki-laki" : "Perempuan"} | Booking: {p.bookingCode}
+                    </div>
+                  </td>
+                  <td className="py-2 px-3 font-mono border-r border-slate-200">
+                    {p.idCardNumber ? maskNik(p.idCardNumber) : "-"}
+                  </td>
+                  <td className="py-2 px-3 font-mono border-r border-slate-200">
+                    {p.phoneNumber || "-"}
+                  </td>
+                  <td className="py-2 px-3 text-center border-r border-slate-200">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                        p.isCheckedIn
+                          ? "text-emerald-700 bg-emerald-50 border border-emerald-300"
+                          : "text-slate-600 bg-slate-100"
+                      }`}
+                    >
+                      {p.isCheckedIn ? "Hadir" : "Belum"}
+                    </span>
+                  </td>
+                  <td className="py-2 px-3 text-center h-10"></td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
+
+        <div className="flex items-end justify-between pt-2">
+          <div className="max-w-md text-[10px] text-slate-500 space-y-1">
+            <p className="font-bold text-slate-700 uppercase">
+              Catatan Petugas Lapangan:
+            </p>
+            <p>
+              1. Lembar manifes fisik wajib ditandatangani peserta saat briefing di meeting point.
+            </p>
+            <p>
+              2. Data NIK digunakan untuk verifikasi perizinan wisata dan penerbitan asuransi resmi.
+            </p>
+          </div>
+
+          <div className="text-center w-64 border border-slate-300 rounded-lg p-3 bg-slate-50">
+            <p className="text-[11px] text-slate-600">
+              {agentDetails.city}, {scheduleDetails.departureDate}
+            </p>
+            <p className="text-xs font-bold text-slate-800 mt-1">
+              Tour Leader / Koordinator Lapangan
+            </p>
+            <div className="h-16"></div>
+            <div className="border-t border-slate-800 mx-auto w-44 pt-1">
+              <span className="text-xs font-bold text-slate-900 block">
+                ( ..................................................... )
+              </span>
+              <span className="text-[10px] text-slate-500 block">
+                Petugas Verifikasi Mitra Nusabook
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

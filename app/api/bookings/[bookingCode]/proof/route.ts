@@ -2,13 +2,58 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { getServerDbClient, createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
+import {
+  getServerDbClient,
+  createAdminClient,
+  hasServiceRoleKey,
+} from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { authorizeBookingAccess } from "@/lib/security/booking-auth";
 import { expireBookingIfNeeded } from "@/lib/bookings/expiration";
 import { logUserActivity } from "@/lib/activity/logger";
+import { getNotificationProvider } from "@/lib/notifications";
+import { getPlatformSettings } from "@/lib/platform/settings";
 
-const MAX_PROOF_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function detectSafeImageFormat(
+  bytes: Uint8Array
+): { ext: "jpg" | "png" | "webp"; mime: string } | null {
+  if (bytes.length < 12) return null;
+
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { ext: "jpg", mime: "image/jpeg" };
+  }
+
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { ext: "png", mime: "image/png" };
+  }
+
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { ext: "webp", mime: "image/webp" };
+  }
+
+  return null;
+}
 
 function mimeFromFilename(filename: string): string {
   const lower = filename.toLowerCase();
@@ -73,14 +118,16 @@ export async function GET(
       (requestedFile ? path.basename(requestedFile) : null) ||
       extractProofFilename(booking.payment_proof_url);
 
-    if (!safeFile || !/^proof-[A-Za-z0-9_-]+-[a-f0-9-]+\.(jpg|jpeg|png|webp)$/i.test(safeFile)) {
+    if (
+      !safeFile ||
+      !/^[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(safeFile)
+    ) {
       return NextResponse.json(
         { error: "File bukti pembayaran belum tersedia." },
         { status: 404 }
       );
     }
 
-    // 1. Try local disk public/uploads/proofs
     try {
       const localPath = path.join(process.cwd(), "public", "uploads", "proofs", safeFile);
       const localBuffer = await fs.readFile(localPath);
@@ -92,25 +139,27 @@ export async function GET(
         },
       });
     } catch {
-      // Check Supabase Storage bucket next
+      // Fallback to Supabase Storage bucket below
     }
 
-    // 2. Try Supabase Storage bucket (authenticated via Service Role so bucket RLS never blocks Admin)
     if (hasServiceRoleKey()) {
       try {
         const serviceClient = createAdminClient();
-        const { data: blob, error: dlErr } = await serviceClient.storage
-          .from("payment-proofs")
-          .download(safeFile);
-        if (!dlErr && blob) {
-          const buf = await blob.arrayBuffer();
-          return new Response(buf, {
-            status: 200,
-            headers: {
-              "Content-Type": blob.type || mimeFromFilename(safeFile),
-              "Cache-Control": "no-store, max-age=0",
-            },
-          });
+        const objectPaths = [safeFile, `${bookingCode}/${safeFile}`];
+        for (const objPath of objectPaths) {
+          const { data: blob, error: dlErr } = await serviceClient.storage
+            .from("payment-proofs")
+            .download(objPath);
+          if (!dlErr && blob) {
+            const buf = await blob.arrayBuffer();
+            return new Response(buf, {
+              status: 200,
+              headers: {
+                "Content-Type": blob.type || mimeFromFilename(safeFile),
+                "Cache-Control": "no-store, max-age=0",
+              },
+            });
+          }
         }
       } catch {
         // Fall through to 404
@@ -129,47 +178,6 @@ export async function GET(
   }
 }
 
-function detectSafeImageFormat(
-  bytes: Uint8Array
-): { ext: "jpg" | "png" | "webp"; mime: string } | null {
-  if (bytes.length < 12) return null;
-
-  // JPEG: FF D8 FF
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return { ext: "jpg", mime: "image/jpeg" };
-  }
-
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return { ext: "png", mime: "image/png" };
-  }
-
-  // WEBP: RIFF....WEBP
-  if (
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return { ext: "webp", mime: "image/webp" };
-  }
-
-  return null;
-}
-
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ bookingCode: string }> }
@@ -181,7 +189,9 @@ export async function POST(
 
     const db = await getServerDbClient();
     const { data: booking, error: fetchErr } = await (db.from("bookings") as any)
-      .select("id, booking_code, customer_id, agent_id, customer_email, total_amount, payment_status, payment_expired_at")
+      .select(
+        "id, booking_code, customer_id, agent_id, customer_name, customer_email, total_amount, payment_status, payment_expired_at"
+      )
       .eq("booking_code", bookingCode)
       .maybeSingle();
 
@@ -207,7 +217,10 @@ export async function POST(
 
     if (!authz.authorized) {
       return NextResponse.json(
-        { success: false, error: "Akses ditolak: Anda tidak berwenang mengunggah bukti untuk pesanan ini." },
+        {
+          success: false,
+          error: "Akses ditolak: Anda tidak berwenang mengunggah bukti untuk pesanan ini.",
+        },
         { status: 403 }
       );
     }
@@ -221,7 +234,10 @@ export async function POST(
 
     if (booking.payment_status === "WAITING_VERIFICATION") {
       return NextResponse.json(
-        { success: false, error: "Bukti pembayaran sudah terkirim dan sedang menunggu verifikasi Admin." },
+        {
+          success: false,
+          error: "Bukti pembayaran sudah terkirim dan sedang menunggu verifikasi Admin.",
+        },
         { status: 409 }
       );
     }
@@ -238,23 +254,26 @@ export async function POST(
       new Date(booking.payment_expired_at).getTime() <= Date.now()
     ) {
       return NextResponse.json(
-        { success: false, error: "Batas waktu pembayaran telah habis. Silakan buat reservasi baru." },
+        {
+          success: false,
+          error: "Batas waktu pembayaran telah habis. Silakan buat reservasi baru.",
+        },
         { status: 409 }
       );
     }
 
     const formData = await request.formData().catch(() => null);
     const file = formData?.get("file");
-    if (!file || !(file instanceof File)) {
+    if (!file || !(file instanceof File) || file.size === 0) {
       return NextResponse.json(
         { success: false, error: "File screenshot bukti pembayaran wajib dipilih." },
         { status: 400 }
       );
     }
 
-    if (file.size <= 0 || file.size > MAX_PROOF_BYTES) {
+    if (file.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
-        { success: false, error: "Ukuran file bukti bayar harus antara 1 byte hingga maksimal 5 MB." },
+        { success: false, error: "Ukuran file terlalu besar. Maksimal 5 MB." },
         { status: 400 }
       );
     }
@@ -263,11 +282,12 @@ export async function POST(
     const bytes = new Uint8Array(arrayBuffer);
     const format = detectSafeImageFormat(bytes);
 
-    if (!format) {
+    if (!format || !ALLOWED_MIME_TYPES.has(format.mime)) {
       return NextResponse.json(
         {
           success: false,
-          error: "Format file tidak valid. Hanya gambar asli JPG, PNG, atau WEBP yang diizinkan.",
+          error:
+            "Format file tidak valid. Hanya gambar asli JPG, PNG, atau WEBP yang diizinkan.",
         },
         { status: 400 }
       );
@@ -277,7 +297,6 @@ export async function POST(
     const randomFilename = `proof-${safeCode}-${crypto.randomUUID()}.${format.ext}`;
     let storedUrl = "";
 
-    // Prefer Supabase Storage bucket when Service Role is configured, with automatic fallback to local public/uploads/proofs
     if (hasServiceRoleKey()) {
       try {
         const serviceClient = createAdminClient();
@@ -327,16 +346,32 @@ export async function POST(
       }
     );
 
-    if (rpcErr) {
-      return NextResponse.json(
-        { success: false, error: `Gagal menyimpan bukti bayar: ${rpcErr.message}` },
-        { status: 500 }
-      );
-    }
+    const nowIso = new Date().toISOString();
 
-    if (!rpcResult?.ok) {
+    if (rpcErr) {
+      const { error: fallbackErr } = await (db.from("bookings") as any)
+        .update({
+          payment_status: "WAITING_VERIFICATION",
+          payment_proof_url: storedUrl,
+          payment_proof_uploaded_at: nowIso,
+          payment_rejection_reason: null,
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("payment_status", "UNPAID");
+
+      if (fallbackErr) {
+        return NextResponse.json(
+          { success: false, error: `Gagal menyimpan bukti bayar: ${rpcErr.message}` },
+          { status: 500 }
+        );
+      }
+    } else if (!rpcResult?.ok) {
       return NextResponse.json(
-        { success: false, error: rpcResult?.error || "Gagal memperbarui status bukti bayar." },
+        {
+          success: false,
+          error: rpcResult?.error || "Gagal memperbarui status bukti bayar.",
+        },
         { status: Number(rpcResult?.httpStatus || 400) }
       );
     }
@@ -353,13 +388,39 @@ export async function POST(
       },
     });
 
+    try {
+      const settings = await getPlatformSettings();
+      const adminPhone =
+        settings.adminAlertWhatsapp || process.env.SUPERADMIN_ALERT_WHATSAPP;
+      const adminEmail =
+        settings.adminAlertEmail || process.env.SUPERADMIN_ALERT_EMAIL;
+      if (adminPhone || adminEmail) {
+        const notif = getNotificationProvider();
+        await notif.sendBookingCreated({
+          recipientPhone: adminPhone || "",
+          recipientEmail: adminEmail || "",
+          customerName: booking.customer_name || "Wisatawan",
+          bookingCode,
+          tripTitle: "Verifikasi Bukti Transfer QRIS",
+          pax: 1,
+          totalAmount: Number(booking.total_amount || 0),
+          expiresAt: nowIso,
+        });
+      }
+    } catch {
+      // Non-blocking alert
+    }
+
     return NextResponse.json({
       success: true,
       bookingCode,
       status: "WAITING_VERIFICATION",
+      paymentStatus: "WAITING_VERIFICATION",
       proofUrl: storedUrl,
-      uploadedAt: rpcResult.uploadedAt || new Date().toISOString(),
-      message: "Bukti pembayaran berhasil diunggah! Pesanan kini menunggu verifikasi Admin.",
+      paymentProofUrl: storedUrl,
+      uploadedAt: rpcResult?.uploadedAt || nowIso,
+      message:
+        "Bukti pembayaran berhasil diunggah! Pesanan kini menunggu verifikasi Admin.",
     });
   } catch (err: any) {
     return NextResponse.json(

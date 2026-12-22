@@ -63,7 +63,12 @@ test("Auth pages (/register and /login) support unified multi-role login without
   assert.ok(middlewareSrc.includes('"/account"'), "middleware.ts should include /account in session check");
 
   const backofficeLayout = read("app/(backoffice)/layout.tsx");
-  assert.ok(backofficeLayout.includes('redirect("/account")'), "Backoffice layout should redirect customer role to /account");
+  const backofficeCtx = read("lib/backoffice/context.ts");
+  assert.ok(
+    backofficeLayout.includes('redirect("/account")') ||
+      (backofficeLayout.includes("getBackofficeContext") && backofficeCtx.includes('redirect("/account")')),
+    "Backoffice layout/context should redirect customer role to /account"
+  );
 });
 
 test("Customer Portal (/account) provides bookings, claim guest booking, saved travelers, wishlist, and profile tabs", () => {

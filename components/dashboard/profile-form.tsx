@@ -36,13 +36,26 @@ export function ProfileForm({ profile, agent, userEmail }: ProfileFormProps) {
   const [bankAccountName, setBankAccountName] = useState(agent?.bank_account_name || "");
   const [description, setDescription] = useState(agent?.description || "");
   const [cancellationPolicy, setCancellationPolicy] = useState(
-    (agent as Record<string, unknown> & typeof agent)?.cancellation_policy as string ||
-      "Pembatalan lebih dari 7 hari sebelum keberangkatan: pengembalian 100%. Pembatalan 3-7 hari sebelum: pengembalian 50%. Kurang dari 3 hari atau No Show: tidak ada pengembalian dana."
+    ((agent as Record<string, unknown> & typeof agent)?.cancellation_policy as string) || ""
   );
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error("Logout error:", err);
+    } finally {
+      router.push("/login");
+      router.refresh();
+    }
+  };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -476,7 +489,7 @@ export function ProfileForm({ profile, agent, userEmail }: ProfileFormProps) {
               <div className="pt-2 border-t border-surface-container flex items-center justify-between text-xs">
                 <span className="text-on-surface-variant">{city}</span>
                 <span className="text-primary font-semibold font-mono">
-                  {agent?.slug || "pesona"}.nusabook.id
+                  {agent?.slug ? `${agent.slug}.nusabook.id` : "Belum diatur"}
                 </span>
               </div>
             </div>
@@ -487,13 +500,36 @@ export function ProfileForm({ profile, agent, userEmail }: ProfileFormProps) {
             <div className="flex items-center gap-2">
               <MaterialIcon name="lock" className="text-primary text-xl" />
               <span className="font-title-md text-title-md text-on-surface font-bold">
-                Safe Vault™ Protection
+                Perlindungan Escrow Vault
               </span>
             </div>
             <p className="text-caption text-caption text-on-surface-variant leading-relaxed">
               Semua transaksi wisatawan dilindungi sistem rekening bersama (Escrow). NusaBook menjamin
               dana mitra aman tanpa risiko gagal bayar.
             </p>
+          </section>
+
+          {/* Card: Sesi & Keamanan Akun */}
+          <section className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-outline-variant/20 flex flex-col gap-space-sm">
+            <div className="flex items-center gap-2">
+              <MaterialIcon name="account_circle" className="text-on-surface-variant text-xl" />
+              <span className="font-title-md text-title-md text-on-surface font-bold">
+                Sesi Akun
+              </span>
+            </div>
+            <p className="text-caption text-caption text-on-surface-variant leading-relaxed">
+              Masuk sebagai <strong className="text-on-surface">{userEmail || "Mitra"}</strong>.
+              Keluar dari sesi ini jika Anda menggunakan perangkat bersama.
+            </p>
+            <button
+              type="button"
+              disabled={isLoggingOut}
+              onClick={handleLogout}
+              className="mt-1 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-error/30 bg-error-container/20 hover:bg-error-container/40 text-error text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <MaterialIcon name="logout" className="text-base" />
+              <span>{isLoggingOut ? "Keluar..." : "Keluar Akun"}</span>
+            </button>
           </section>
         </div>
       </div>

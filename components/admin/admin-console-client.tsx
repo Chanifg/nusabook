@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { PlatformSettingsPanel } from "@/components/admin/platform-settings-panel";
 import type {
   AdminActivityLogRecord,
   AdminAgentRecord,
@@ -89,11 +90,11 @@ function AdminConsoleInner({
   const [txStatusFilter, setTxStatusFilter] = useState<
     | "all"
     | "WAITING_VERIFICATION"
+    | "PAID_AFTER_EXPIRED"
     | "PAID"
     | "UNPAID"
     | "EXPIRED"
     | "CANCELLED"
-    | "PAID_AFTER_EXPIRED"
   >("all");
   const [resolvingCode, setResolvingCode] = useState<string | null>(null);
   const [proofModalBooking, setProofModalBooking] = useState<AdminBookingRecord | null>(null);
@@ -286,17 +287,14 @@ function AdminConsoleInner({
   ) => {
     setResolvingCode(bookingCode);
     try {
-      const res = await fetch(
-        `/api/admin/bookings/${encodeURIComponent(bookingCode)}/resolve`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ resolution }),
-        }
-      );
+      const res = await fetch(`/api/admin/bookings/${bookingCode}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resolution }),
+      });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || "Gagal memproses resolusi pesanan.");
+        throw new Error(json.error || "Gagal memproses resolusi PAID_AFTER_EXPIRED.");
       }
       const nextStatus = resolution === "CONFIRM_MANUAL" ? "PAID" : "REFUNDED";
       setData((prev) => ({
@@ -305,9 +303,9 @@ function AdminConsoleInner({
           b.bookingCode === bookingCode ? { ...b, paymentStatus: nextStatus } : b
         ),
       }));
-      showToast(json.message || `Status ${bookingCode} diperbarui ke ${nextStatus}.`);
+      showToast(json.message || `Status ${bookingCode} diperbarui menjadi ${nextStatus}.`);
     } catch (err: any) {
-      showToast(err?.message || "Gagal memproses resolusi pesanan.", "error");
+      showToast(err?.message || "Gagal memproses resolusi.", "error");
     } finally {
       setResolvingCode(null);
     }
@@ -1404,11 +1402,11 @@ function AdminConsoleInner({
                 [
                   "all",
                   "WAITING_VERIFICATION",
+                  "PAID_AFTER_EXPIRED",
                   "PAID",
                   "UNPAID",
                   "EXPIRED",
                   "CANCELLED",
-                  "PAID_AFTER_EXPIRED",
                 ] as const
               ).map((st) => {
                 const waitingCount = data.bookings.filter(
@@ -1456,9 +1454,9 @@ function AdminConsoleInner({
                   <th className="py-3.5 px-4">Kode Booking</th>
                   <th className="py-3.5 px-4">Mitra Agen</th>
                   <th className="py-3.5 px-4">Pemesan</th>
-                  <th className="py-3.5 px-4">Nominal & Fee 2%</th>
+                  <th className="py-3.5 px-4">Nominal Transfer &amp; Fee 2%</th>
                   <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Aksi</th>
+                  <th className="py-3.5 px-4 text-right">Validasi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/20 text-sm">
@@ -1480,7 +1478,7 @@ function AdminConsoleInner({
                         </p>
                         <p className="text-xs text-on-surface-variant">
                           {formatDateIndo(b.createdAt)} •{" "}
-                          {b.isManualEntry ? "Manual" : "Online"}
+                          {b.isManualEntry ? "Manual" : b.paymentMethod || "Online"}
                         </p>
                       </td>
                       <td className="py-4 px-4 text-xs font-semibold text-on-surface">
@@ -1496,10 +1494,16 @@ function AdminConsoleInner({
                       </td>
                       <td className="py-4 px-4 text-xs">
                         <p className="font-bold text-on-surface">
-                          {formatRupiah(b.totalAmount)}
+                          {formatRupiah(b.payableAmount)}
+                          {b.uniqueCode > 0 && (
+                            <span className="ml-1.5 text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                              +{b.uniqueCode}
+                            </span>
+                          )}
                         </p>
                         <p className="text-on-surface-variant">
-                          Fee 2%: {formatRupiah(b.platformFee)}
+                          Tiket: {formatRupiah(b.totalAmount)} • Fee 2%:{" "}
+                          {formatRupiah(b.platformFee)}
                         </p>
                       </td>
                       <td className="py-4 px-4">
@@ -1537,6 +1541,7 @@ function AdminConsoleInner({
                                 setProofRejectReason("");
                                 setProofReleaseQuota(false);
                               }}
+                              title="Periksa Bukti Pembayaran"
                               className="px-2.5 py-1.5 rounded-lg bg-primary text-on-primary font-bold hover:bg-primary-hover cursor-pointer"
                             >
                               Lihat Bukti Bayar
@@ -1644,45 +1649,23 @@ function AdminConsoleInner({
 
       {/* TAB 6: PENGATURAN PLATFORM */}
       {activeTab === "settings" && (
-        <section className="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/30 shadow-sm space-y-6">
-          <h2 className="text-lg font-bold text-on-surface">
-            Konfigurasi Operasional Platform
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Komisi Platform Default
-              </p>
-              <p className="text-xl font-extrabold text-primary mt-1">
-                {data.platformConfig.platformFeePercent}% per transaksi sukses
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Batas Waktu Bayar (TTL Lock)
-              </p>
-              <p className="text-xl font-extrabold text-on-surface mt-1">
-                {data.platformConfig.bookingTtlMinutes} menit
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Payment Gateway Driver
-              </p>
-              <p className="text-base font-bold text-on-surface mt-1 uppercase">
-                {data.platformConfig.paymentProvider}
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Notification Driver
-              </p>
-              <p className="text-base font-bold text-on-surface mt-1 uppercase">
-                {data.platformConfig.notificationProvider}
-              </p>
-            </div>
-          </div>
-        </section>
+        <PlatformSettingsPanel
+          initialSettings={data.platformSettings}
+          infrastructure={data.infrastructure}
+          onSaved={(nextSettings) =>
+            setData((prev) => ({
+              ...prev,
+              platformSettings: nextSettings,
+              platformConfig: {
+                ...prev.platformConfig,
+                platformFeePercent: nextSettings.platformFeePercent,
+                bookingTtlMinutes: nextSettings.bookingTtlMinutes,
+                paymentProvider: nextSettings.paymentMode,
+              },
+            }))
+          }
+          onNotify={showToast}
+        />
       )}
 
       {/* Modal Detail Mitra */}

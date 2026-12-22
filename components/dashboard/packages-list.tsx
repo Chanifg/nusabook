@@ -29,7 +29,7 @@ interface PackagesListProps {
 
 export function PackagesList({
   initialPackages,
-  agentSlug = "pesona-merapi",
+  agentSlug = "",
   agentId,
 }: PackagesListProps) {
   const router = useRouter();
@@ -63,6 +63,8 @@ export function PackagesList({
   const privateTripCount = packages.filter((p) => p.category === "private_trip").length;
   const publishedCount = packages.filter((p) => p.is_published).length;
   const draftCount = totalPackages - publishedCount;
+
+  const totalSchedulesCount = packages.reduce((sum, p) => sum + p.schedules_count, 0);
 
   const topPackage = packages.reduce<PackageItem | null>(
     (top, current) => (!top || current.schedules_count > top.schedules_count ? current : top),
@@ -209,27 +211,25 @@ export function PackagesList({
         <div className="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm flex flex-col justify-between relative overflow-hidden border border-outline-variant/20">
           <div className="flex items-center justify-between mb-space-sm">
             <span className="font-caption text-caption text-secondary font-bold uppercase tracking-wider flex items-center gap-1">
-              <MaterialIcon name="local_fire_department" className="text-sm" /> Top Performer Bulan Ini
+              <MaterialIcon name="event_available" className="text-sm" /> Jadwal Terbanyak
             </span>
             <span className="font-micro-badge text-micro-badge bg-secondary-fixed text-on-secondary-fixed px-space-xs py-0.5 rounded font-bold">
-              248 Pax
+              {topPackage ? `${topPackage.schedules_count} Batch` : "0 Batch"}
             </span>
           </div>
           <div>
             <p className="font-title-md text-title-md text-on-surface truncate font-bold">
-              {topPackage?.title || "Open Trip Bromo Sunrise"}
+              {topPackage?.title || "Belum ada paket"}
             </p>
-            <div className="flex items-baseline gap-space-xs mt-1">
-              <span className="font-headline-sm text-headline-sm text-on-surface font-bold">
-                Rp 111,6 Jt
-              </span>
-              <span className="font-caption text-caption text-on-surface-variant">Est. GMV Kotor</span>
-            </div>
+            <p className="font-caption text-caption text-on-surface-variant mt-1">
+              {topPackage
+                ? `Destinasi: ${topPackage.destination_city}`
+                : "Tambahkan paket wisata pertama Anda"}
+            </p>
           </div>
           <div className="mt-space-sm flex items-center gap-space-xs text-on-surface-variant font-caption text-caption">
-            <MaterialIcon name="trending_up" className="text-sm text-secondary-container" />
-            <span className="text-on-surface font-medium">+18.4%</span>
-            <span>dari bulan sebelumnya</span>
+            <MaterialIcon name="calendar_month" className="text-sm text-primary" />
+            <span>Total {totalSchedulesCount} batch jadwal aktif di katalog</span>
           </div>
         </div>
 
@@ -237,20 +237,20 @@ export function PackagesList({
         <div className="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm flex flex-col justify-between relative overflow-hidden border border-outline-variant/20">
           <div className="flex items-center justify-between mb-space-sm">
             <span className="font-caption text-caption text-on-surface-variant font-medium uppercase tracking-wider">
-              Rata-rata Konversi Etalase
+              Status Publikasi Katalog
             </span>
-            <MaterialIcon name="analytics" className="text-primary text-xl" />
+            <MaterialIcon name="storefront" className="text-primary text-xl" />
           </div>
           <div className="flex items-baseline gap-space-sm">
-            <span className="font-display text-display text-on-surface">6.8%</span>
-            <span className="font-caption text-caption text-primary font-semibold flex items-center gap-0.5">
-              <MaterialIcon name="verified" className="text-sm" /> Mitra Terverifikasi
+            <span className="font-display text-display text-on-surface">{publishedCount}</span>
+            <span className="font-caption text-caption text-primary font-semibold">
+              Aktif di Marketplace
             </span>
           </div>
           <div className="mt-space-md flex items-center justify-between font-caption text-caption text-on-surface-variant">
-            <span>Benchmark Industri: 3.2%</span>
-            <span className="text-secondary font-semibold flex items-center gap-1">
-              <MaterialIcon name="star" className="text-sm text-secondary-container" /> 4.92 Rata-rata Ulasan
+            <span>{draftCount} Paket Draf</span>
+            <span className="text-on-surface font-medium">
+              {totalPackages > 0 ? Math.round((publishedCount / totalPackages) * 100) : 0}% Terpublikasi
             </span>
           </div>
         </div>
@@ -397,7 +397,7 @@ export function PackagesList({
                     />
                     <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
                       <span className="bg-secondary-container text-on-primary font-micro-badge text-micro-badge px-2 py-0.5 rounded shadow-sm font-bold">
-                        {isPrivate ? "PRIVATE" : "TOP SELLER"}
+                        {isPrivate ? "PRIVATE" : "OPEN TRIP"}
                       </span>
                     </div>
                     <span className="absolute bottom-2 right-2 bg-on-surface/80 backdrop-blur-md text-surface font-caption text-caption px-1.5 py-0.5 rounded font-mono text-white text-[10px]">
@@ -445,10 +445,6 @@ export function PackagesList({
                       <span className="flex items-center gap-1">
                         <MaterialIcon name="event_available" className="text-sm text-secondary" />
                         <strong>{pkg.schedules_count} Batch Jadwal</strong>
-                      </span>
-                      <span className="flex items-center gap-1 text-secondary font-semibold">
-                        <MaterialIcon name="star" className="text-sm text-secondary-container" />
-                        4.9 (Ulasan Terverifikasi)
                       </span>
                     </div>
                   </div>

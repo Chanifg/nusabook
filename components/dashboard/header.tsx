@@ -1,5 +1,9 @@
 "use client";
 
+import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { MaterialIcon } from "@/components/ui/icon";
 
 interface HeaderProps {
@@ -13,100 +17,176 @@ interface HeaderProps {
 }
 
 export function Header({
-  businessName = "Pesona Merapi Tour & Travel",
+  businessName = "Mitra Tour & Travel",
   userName = "Mitra Operasional",
-  escrowBalanceFormatted = "Rp 42.850.000",
+  userEmail = "",
+  agentSlug = "",
+  isVerified = false,
   onOpenMobileMenu,
 }: HeaderProps) {
-  const initials = userName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("") || "MO";
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const initials =
+    userName
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "MO";
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error("Logout error:", err);
+    } finally {
+      setMenuOpen(false);
+      router.push("/login");
+      router.refresh();
+    }
+  };
 
   return (
-    <header className="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-space-md sm:px-space-lg">
-      <div className="flex items-center gap-space-md sm:gap-space-lg">
-        {/* Mobile menu button */}
+    <header className="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface-container-lowest/95 backdrop-blur-md border-b border-outline-variant/20 z-40 flex items-center justify-between px-space-md sm:px-space-lg">
+      <div className="flex items-center gap-space-sm">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
+          className="lg:hidden p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
           aria-label="Buka navigasi"
         >
           <MaterialIcon name="menu" className="text-2xl" />
         </button>
 
-        {/* Breadcrumb on large displays */}
-        <div className="hidden xl:flex items-center gap-space-xs font-caption text-caption text-on-surface-variant">
-          <span className="text-on-surface-variant">Mitra Operator</span>
-          <MaterialIcon name="chevron_right" className="text-xs" />
-          <span className="text-on-surface-variant truncate max-w-[150px]">{businessName}</span>
-          <MaterialIcon name="chevron_right" className="text-xs" />
-          <span className="text-primary font-semibold">Ikhtisar Dashboard</span>
-        </div>
-
-        {/* Global Search */}
-        <div className="relative flex items-center w-48 sm:w-64 md:w-80 lg:w-96">
-          <MaterialIcon
-            name="search"
-            className="absolute left-space-sm text-outline text-lg pointer-events-none"
-          />
-          <input
-            type="text"
-            placeholder="Cari booking, jadwal, peserta..."
-            className="w-full pl-9 pr-space-sm py-space-xs rounded-lg bg-surface-container-low text-on-surface placeholder-on-surface-variant text-body-regular font-body-regular outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-primary transition-all text-sm"
-          />
+        <div className="flex items-center gap-space-xs font-caption text-caption text-on-surface-variant">
+          <span className="hidden sm:inline">Panel Mitra</span>
+          <MaterialIcon name="chevron_right" className="text-xs hidden sm:inline" />
+          <span className="text-on-surface font-semibold truncate max-w-[200px] sm:max-w-[280px]">
+            {businessName}
+          </span>
         </div>
       </div>
 
-      <div className="flex items-center gap-space-xs sm:gap-space-md">
-        {/* Highlight Badge */}
-        <div className="hidden md:flex items-center gap-space-xs bg-secondary-fixed text-on-secondary-fixed px-space-sm py-space-xs rounded-full shadow-sm">
-          <MaterialIcon name="wb_sunny" className="text-sm text-secondary" />
-          <span className="font-micro-badge text-micro-badge font-bold uppercase tracking-wider">
-            Musim Ramai
-          </span>
-        </div>
-
-        {/* Escrow Vault Pill */}
-        <div className="hidden sm:flex items-center gap-space-xs bg-primary-fixed text-on-primary-fixed px-space-sm py-space-xs rounded-lg">
-          <MaterialIcon name="verified_user" className="text-base text-primary" />
-          <div className="flex flex-col text-left">
-            <span className="font-micro-badge text-micro-badge uppercase tracking-wider text-on-primary-fixed-variant">
-              Escrow Vault
-            </span>
-            <span className="font-caption text-caption font-bold text-primary">
-              {escrowBalanceFormatted}
-            </span>
-          </div>
-        </div>
-
-        {/* Notification Bell */}
+      {/* Profile Dropdown */}
+      <div className="relative" ref={menuRef}>
         <button
           type="button"
-          aria-label="Notifikasi Pemesanan"
-          className="relative p-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          aria-label="Menu profil akun"
+          className="flex items-center gap-space-sm min-h-[44px] min-w-[44px] px-2 py-1.5 rounded-xl hover:bg-surface-container-low transition-colors cursor-pointer"
         >
-          <MaterialIcon name="notifications" className="text-xl" />
-          <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-secondary-container font-micro-badge text-micro-badge text-on-primary font-bold">
-            3
-          </span>
-        </button>
-
-        {/* Profile */}
-        <div className="flex items-center gap-space-sm pl-space-xs sm:pl-space-sm">
-          <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs shadow-sm">
+          <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
             {initials}
           </div>
           <div className="hidden sm:flex flex-col text-left">
             <span className="font-body-semibold text-body-semibold leading-tight text-on-surface">
               {userName}
             </span>
-            <span className="font-caption text-caption text-on-surface-variant">Operations Lead</span>
+            <span className="font-caption text-caption text-on-surface-variant">
+              Pemilik Usaha
+            </span>
           </div>
-        </div>
+          <MaterialIcon
+            name={menuOpen ? "expand_less" : "expand_more"}
+            className="text-lg text-on-surface-variant hidden sm:inline"
+          />
+        </button>
+
+        {menuOpen && (
+          <div
+            role="menu"
+            className="absolute right-0 top-14 w-64 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xl p-2 z-50"
+          >
+            <div className="px-3 py-2.5 border-b border-outline-variant/20 mb-1">
+              <p className="text-sm font-bold text-on-surface truncate">{userName}</p>
+              {userEmail && (
+                <p className="text-xs text-on-surface-variant truncate mt-0.5">{userEmail}</p>
+              )}
+              <span
+                className={`inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                  isVerified
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isVerified ? "bg-emerald-500" : "bg-amber-500"
+                  }`}
+                />
+                {isVerified ? "Mitra Terverifikasi" : "Menunggu Verifikasi"}
+              </span>
+            </div>
+
+            <Link
+              href="/dashboard/profile"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-sm text-on-surface hover:bg-surface-container-low transition-colors"
+            >
+              <MaterialIcon name="manage_accounts" className="text-lg text-on-surface-variant" />
+              <span>Pengaturan Akun</span>
+            </Link>
+
+            {agentSlug && (
+              <Link
+                href={`/${agentSlug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-sm text-on-surface hover:bg-surface-container-low transition-colors"
+              >
+                <MaterialIcon name="storefront" className="text-lg text-on-surface-variant" />
+                <span>Buka Storefront</span>
+              </Link>
+            )}
+
+            <div className="my-1 border-t border-outline-variant/20" />
+
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isLoggingOut}
+              onClick={handleLogout}
+              className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-sm font-semibold text-error hover:bg-error-container/20 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <MaterialIcon name="logout" className="text-lg" />
+              <span>{isLoggingOut ? "Keluar..." : "Keluar Akun"}</span>
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

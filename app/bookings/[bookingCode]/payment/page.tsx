@@ -168,7 +168,7 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
   },
   {
     id: "QRIS",
-    name: "QRIS Statis (MBL760134*Gerai NA)",
+    name: "QRIS Nusabook (MBL760134*Gerai NA)",
     bankCode: "QRIS",
     accountNumber: "ID1024321643065",
     accountName: "MBL760134*Gerai NA",
@@ -444,6 +444,14 @@ export default function PaymentInstructionPage({
     }
 
     loadBooking();
+    fetch("/api/platform/payment-config", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (cfg?.qris?.imageUrl && isMounted && !cfg.qris.imageUrl.includes("qrserver.com")) {
+          setQrCodeUrl(cfg.qris.imageUrl);
+        }
+      })
+      .catch(() => null);
 
     // Auto-polling verifikasi mutasi bank / QRIS setiap 4 detik
     const pollInterval = setInterval(async () => {

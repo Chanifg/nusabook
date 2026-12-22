@@ -6,9 +6,9 @@ import { isSuperAdminRole } from "@/lib/auth/guards";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 export const metadata: Metadata = {
-  title: "Super Admin Portal • Nusabook P2MW",
+  title: "Super Admin Portal • Nusabook",
   description:
-    "Konsol Super Admin Nusabook P2MW Kemdikbudristek • Monitoring Ekosistem SaaS & Marketplace, Verifikasi Mitra, dan Escrow Ledger.",
+    "Konsol Super Admin Nusabook • Monitoring Ekosistem SaaS & Marketplace, Verifikasi Mitra, dan Escrow Ledger.",
 };
 
 export default async function AdminLayout({
@@ -46,7 +46,7 @@ export default async function AdminLayout({
     redirect("/dashboard");
   }
 
-  const [unverifiedRes, pendingPayoutRes] = await Promise.all([
+  const [unverifiedRes, pendingPayoutRes, pendingPaymentRes] = await Promise.all([
     db
       .from("travel_agents")
       .select("id", { count: "exact", head: true })
@@ -55,6 +55,10 @@ export default async function AdminLayout({
       .from("agent_payouts")
       .select("id", { count: "exact", head: true })
       .eq("status", "REQUESTED"),
+    db
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("payment_status", "WAITING_VERIFICATION"),
   ]);
 
   const adminName = profile?.full_name || "Super Admin Nusabook";
@@ -70,10 +74,12 @@ export default async function AdminLayout({
   return (
     <AdminShell
       adminName={adminName}
+      adminEmail={user.email || ""}
       initials={initials}
       userRole={profile?.role || "super_admin"}
       pendingKycCount={unverifiedRes.count || 0}
       pendingPayoutCount={pendingPayoutRes.count || 0}
+      pendingPaymentCount={pendingPaymentRes.count || 0}
     >
       {children}
     </AdminShell>

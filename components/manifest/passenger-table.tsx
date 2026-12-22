@@ -28,8 +28,8 @@ export interface PassengerTableProps {
 export function PassengerTable({
   initialPassengers,
   scheduleTitle = "Paket Wisata Nusabook",
-  scheduleDate = "18 Okt 2026",
-  scheduleId = "SCH-001",
+  scheduleDate = "-",
+  scheduleId = "",
 }: PassengerTableProps) {
   const [passengers, setPassengers] = useState<PassengerManifestData[]>(initialPassengers);
   const [searchQuery, setSearchQuery] = useState("");
