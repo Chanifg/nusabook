@@ -6,8 +6,10 @@ import { MaterialIcon } from "@/components/ui/icon";
 import { BookingRetrieveModal } from "@/components/marketplace/booking-retrieve-modal";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
 import { formatLocalDateKey } from "@/lib/date-utils";
+import { createClient } from "@/lib/supabase/client";
 import {
   getCustomerSession,
+  clearCustomerSession,
   type CustomerProfileSession,
 } from "@/lib/customer-session";
 
@@ -686,14 +688,35 @@ export default function MarketplaceExplorePage({
                       <MaterialIcon name="dashboard" className="text-base text-primary" />
                       <span>Dashboard Mitra Travel</span>
                     </Link>
-                    <Link
-                      href="/login"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors"
-                    >
-                      <MaterialIcon name="login" className="text-base text-error" />
-                      <span>{customerSession ? "Ganti Akun / Keluar" : "Masuk Akun"}</span>
-                    </Link>
+                    {customerSession ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setIsProfileOpen(false);
+                          try {
+                            await createClient().auth.signOut();
+                          } catch {
+                            // ignore network error
+                          }
+                          clearCustomerSession();
+                          setCustomerSession(null);
+                          window.location.href = "/login";
+                        }}
+                        className="w-full text-left flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors cursor-pointer"
+                      >
+                        <MaterialIcon name="logout" className="text-base text-error" />
+                        <span>Ganti Akun / Keluar</span>
+                      </button>
+                    ) : (
+                      <Link
+                        href="/login"
+                        onClick={() => setIsProfileOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors"
+                      >
+                        <MaterialIcon name="login" className="text-base text-error" />
+                        <span>Masuk Akun</span>
+                      </Link>
+                    )}
                   </div>
                 </div>
               )}
