@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { BookingStepper } from "@/components/bookings/booking-stepper";
 import { CountdownTimer } from "@/components/bookings/countdown-timer";
-import { RetrieveBookingTrigger } from "@/components/marketplace/retrieve-booking-trigger";
 import { createClient } from "@/lib/supabase/client";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
 
@@ -830,14 +829,31 @@ export default function PaymentInstructionPage({
             <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/explore">
               Jelajah Wisata
             </Link>
+            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/pesona-merapi">
+              Etalase Paket
+            </Link>
             <span className="transition-colors text-primary font-body-semibold font-bold">
               Instruksi Pembayaran
             </span>
+            <Link className="font-body-regular text-body-regular text-on-surface-variant hover:text-on-surface transition-colors" href="/dashboard">
+              Operator Backoffice
+            </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
-            <RetrieveBookingTrigger label="Cek Pesanan Lain" />
-            <div className="flex items-center gap-space-sm pl-space-xs">
+          <div className="flex items-center gap-space-md">
+            <div className="relative">
+              <button
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
+                type="button"
+              >
+                <MaterialIcon name="notifications" className="text-[22px]" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
+              </button>
+            </div>
+            <Link
+              href="/account"
+              className="flex items-center gap-space-sm pl-space-xs hover:opacity-90 transition-opacity"
+            >
               <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
                 {customerName.charAt(0).toUpperCase()}
               </div>
@@ -849,7 +865,7 @@ export default function PaymentInstructionPage({
                   {agentBusinessName}
                 </span>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
       </header>

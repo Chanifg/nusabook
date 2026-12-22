@@ -7,7 +7,6 @@ import { getJakartaTodayDateString } from "@/lib/payment/pricing";
 import { formatRupiah } from "@/lib/utils";
 import { MaterialIcon } from "@/components/ui/icon";
 import { TripImage } from "@/components/ui/trip-image";
-import { RetrieveBookingTrigger } from "@/components/marketplace/retrieve-booking-trigger";
 
 export const revalidate = 30;
 
@@ -174,15 +173,8 @@ export default async function StorefrontPage({
             </Link>
           </div>
 
-          {/* RIGHT: Guest Actions + WhatsApp CTA */}
-          <div className="flex items-center gap-2">
-            <RetrieveBookingTrigger />
-            <Link
-              href="/login"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary/25 text-primary hover:bg-primary/5 font-body-semibold text-xs transition-colors font-bold"
-            >
-              Masuk
-            </Link>
+          {/* RIGHT: WhatsApp CTA */}
+          <div className="flex items-center gap-space-sm">
             <a
               href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`}
               target="_blank"

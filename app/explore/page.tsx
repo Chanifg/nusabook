@@ -8,7 +8,6 @@ import { buildCsWhatsappUrl } from "@/lib/config/site";
 import { formatLocalDateKey } from "@/lib/date-utils";
 import {
   getCustomerSession,
-  clearCustomerSession,
   type CustomerProfileSession,
 } from "@/lib/customer-session";
 
@@ -208,7 +207,6 @@ export default function MarketplaceExplorePage({
 
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [customerSession, setCustomerSession] =
     useState<CustomerProfileSession | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -547,241 +545,179 @@ export default function MarketplaceExplorePage({
 
   return (
     <div className="bg-surface font-body-regular text-on-surface antialiased min-h-screen flex flex-col">
-      {/* HEADER ALA TRAVELOKA (MODE TAMU VS PELANGGAN LOGIN) */}
+      {/* TOP HEADER */}
       <header
         className={`fixed top-0 w-full z-50 transition-all duration-300 ${
-          isScrolled || isMobileMenuOpen
+          isScrolled
             ? "bg-surface/95 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.06)] border-b border-outline-variant/15"
             : "bg-transparent shadow-none border-b border-transparent"
         }`}
       >
-        <div className="h-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 flex items-center justify-between gap-3">
-          {/* LEFT: Brand + Primary Public Nav */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="h-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 flex items-center justify-between">
+          {/* LEFT: Logo + Live badge + active page pill */}
+          <div className="flex items-center gap-3">
             <Link className="flex items-center gap-space-xs" href="/">
               <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-sm">
                 N
               </div>
               <span
                 className={`font-headline-sm text-headline-sm font-bold transition-colors ${
-                  isScrolled || isMobileMenuOpen
-                    ? "text-primary"
-                    : "text-white drop-shadow-sm"
+                  isScrolled ? "text-primary" : "text-white drop-shadow-sm"
                 }`}
               >
                 Nusabook
               </span>
             </Link>
 
-            <button
-              type="button"
-              onClick={handleSearchSubmit}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-on-primary text-xs font-bold transition-all shadow-sm cursor-pointer"
+            <Link
+              href="/explore"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-on-primary text-xs font-bold transition-all shadow-sm"
             >
               <MaterialIcon name="explore" className="text-[14px]" />
-              <span>Jelajah Wisata</span>
-            </button>
-
+              Jelajah Wisata
+            </Link>
             <button
               type="button"
               onClick={() => setIsTrackModalOpen(true)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                isScrolled || isMobileMenuOpen
+                isScrolled
                   ? "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200"
                   : "bg-white/20 hover:bg-white/30 text-white backdrop-blur-md border border-white/30"
               }`}
-              title="Cek status pesanan atau unduh E-Tiket tanpa login"
+              title="Lacak atau Buka Kembali E-Tiket Anda"
             >
               <MaterialIcon name="confirmation_number" className="text-sm" />
-              <span>Cek Pesanan</span>
+              <span>Cek Tiket Saya</span>
             </button>
-
+            <Link
+              href="/account"
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm ${
+                isScrolled
+                  ? "bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20"
+                  : "bg-white/20 hover:bg-white/30 text-white backdrop-blur-md border border-white/30"
+              }`}
+              title="Buka Portal Akun Wisatawan"
+            >
+              <MaterialIcon name="person" className="text-sm" />
+              <span>Akun Pelanggan</span>
+            </Link>
             <Link
               href="/register?role=agent"
-              className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm ${
-                isScrolled || isMobileMenuOpen
-                  ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200"
-                  : "bg-white/15 hover:bg-white/25 text-white backdrop-blur-md border border-white/25"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm ${
+                isScrolled
+                  ? "bg-orange-500 hover:bg-orange-600 text-white"
+                  : "bg-orange-500 hover:bg-orange-600 text-white"
               }`}
-              title="Daftarkan usaha tour & travel Anda sebagai Mitra Resmi"
+              title="Pendaftaran Agen Tour & Travel Baru"
             >
               <MaterialIcon name="handshake" className="text-sm" />
               <span>Gabung Mitra</span>
             </Link>
           </div>
 
-          {/* RIGHT: Guest Auth Buttons (Masuk / Daftar) OR Logged-in Customer Profile */}
-          <div className="flex items-center gap-2">
-            {customerSession ? (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsProfileOpen(!isProfileOpen)}
-                  aria-haspopup="menu"
-                  aria-expanded={isProfileOpen}
-                  className={`flex items-center gap-space-sm pl-space-xs cursor-pointer p-1.5 rounded-xl transition-colors ${
-                    isScrolled || isMobileMenuOpen
-                      ? "hover:bg-surface-container-low text-on-surface"
-                      : "hover:bg-white/15 text-white"
-                  }`}
-                >
-                  <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary font-bold text-xs flex items-center justify-center shadow-sm">
-                    {customerSession.fullName.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="hidden sm:flex flex-col text-left">
-                    <span
-                      className={`font-body-semibold text-body-semibold leading-tight font-bold ${
-                        isScrolled || isMobileMenuOpen
-                          ? "text-on-surface"
-                          : "text-white drop-shadow-xs"
-                      }`}
-                    >
-                      {customerSession.fullName}
-                    </span>
-                    <span
-                      className={`font-caption text-caption ${
-                        isScrolled || isMobileMenuOpen
-                          ? "text-outline"
-                          : "text-white/75"
-                      }`}
-                    >
-                      Akun Wisatawan
-                    </span>
-                  </div>
-                  <MaterialIcon
-                    name="expand_more"
-                    className={`text-lg transition-transform duration-200 ${
-                      isProfileOpen ? "rotate-180" : ""
-                    } ${
-                      isScrolled || isMobileMenuOpen
-                        ? "text-on-surface-variant"
-                        : "text-white/80"
+          <div className="flex items-center gap-space-md">
+            <div className="relative">
+              <button
+                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all ${
+                  isScrolled
+                    ? "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                    : "text-white/90 hover:bg-white/15 hover:text-white"
+                }`}
+                type="button"
+              >
+                <MaterialIcon name="notifications" className="text-[22px]" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
+              </button>
+            </div>
+
+            {/* Profile Dropdown Container */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsProfileOpen(!isProfileOpen)}
+                className={`flex items-center gap-space-sm pl-space-xs cursor-pointer p-1.5 rounded-xl transition-colors ${
+                  isScrolled
+                    ? "hover:bg-surface-container-low text-on-surface"
+                    : "hover:bg-white/15 text-white"
+                }`}
+              >
+                <div className="w-8 h-8 rounded-full bg-primary-container text-primary font-bold text-xs flex items-center justify-center shadow-sm">
+                  {customerSession ? customerSession.fullName.charAt(0).toUpperCase() : "PN"}
+                </div>
+                <div className="hidden sm:flex flex-col text-left">
+                  <span
+                    className={`font-body-semibold text-body-semibold leading-tight font-bold ${
+                      isScrolled ? "text-on-surface" : "text-white drop-shadow-xs"
                     }`}
-                  />
-                </button>
+                  >
+                    {customerSession ? customerSession.fullName : "Portal Akses"}
+                  </span>
+                  <span
+                    className={`font-caption text-caption ${
+                      isScrolled ? "text-outline" : "text-white/75"
+                    }`}
+                  >
+                    {customerSession ? "Akun Wisatawan" : "Wisatawan & Mitra"}
+                  </span>
+                </div>
+                <MaterialIcon
+                  name="expand_more"
+                  className={`text-lg transition-transform duration-200 ${
+                    isProfileOpen ? "rotate-180" : ""
+                  } ${isScrolled ? "text-on-surface-variant" : "text-white/80"}`}
+                />
+              </button>
 
-                {isProfileOpen && (
-                  <div className="absolute right-0 mt-2 w-60 bg-surface-container-lowest rounded-xl shadow-xl border border-outline-variant/20 py-2 z-50 text-xs text-on-surface">
-                    <div className="px-4 py-2.5 border-b border-outline-variant/15">
-                      <p className="font-body-semibold text-on-surface font-bold text-xs">
-                        {customerSession.fullName}
-                      </p>
-                      <p className="text-on-surface-variant text-[11px] truncate">
-                        {customerSession.email}
-                      </p>
-                    </div>
-                    <div className="py-1">
-                      <Link
-                        href="/account"
-                        onClick={() => setIsProfileOpen(false)}
-                        className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
-                      >
-                        <MaterialIcon
-                          name="confirmation_number"
-                          className="text-base text-primary"
-                        />
-                        <span>Pesanan &amp; Akun Saya</span>
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearCustomerSession();
-                          setCustomerSession(null);
-                          setIsProfileOpen(false);
-                        }}
-                        className="w-full text-left flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors cursor-pointer"
-                      >
-                        <MaterialIcon name="logout" className="text-base text-error" />
-                        <span>Keluar</span>
-                      </button>
-                    </div>
+              {/* Profile Dropdown Menu */}
+              {isProfileOpen && (
+                <div className="absolute right-0 mt-2 w-60 bg-surface-container-lowest rounded-xl shadow-xl border border-outline-variant/20 py-2 z-50 text-xs text-on-surface">
+                  <div className="px-4 py-2.5 border-b border-outline-variant/15">
+                    <p className="font-body-semibold text-on-surface font-bold text-xs">
+                      {customerSession ? customerSession.fullName : "Akses Akun NusaBook"}
+                    </p>
+                    <p className="text-on-surface-variant text-[11px]">
+                      {customerSession ? customerSession.email : "Pilih Portal Wisatawan atau Mitra"}
+                    </p>
                   </div>
-                )}
-              </div>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  className={`hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                    isScrolled || isMobileMenuOpen
-                      ? "border border-primary/25 text-primary hover:bg-primary/5"
-                      : "border border-white/60 text-white hover:bg-white/15 backdrop-blur-xs"
-                  }`}
-                >
-                  <MaterialIcon name="person" className="text-sm" />
-                  <span>Masuk</span>
-                </Link>
-                <Link
-                  href="/register"
-                  className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-secondary-container hover:bg-[#e07106] text-white text-xs font-bold shadow-sm transition-all"
-                >
-                  <span>Daftar</span>
-                </Link>
-              </>
-            )}
-
-            {/* Mobile Hamburger Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMobileMenuOpen((v) => !v)}
-              aria-label="Buka menu navigasi"
-              aria-expanded={isMobileMenuOpen}
-              className={`sm:hidden w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                isScrolled || isMobileMenuOpen
-                  ? "text-on-surface hover:bg-surface-container"
-                  : "text-white hover:bg-white/15"
-              }`}
-            >
-              <MaterialIcon
-                name={isMobileMenuOpen ? "close" : "menu"}
-                className="text-xl"
-              />
-            </button>
+                  <div className="py-1">
+                    <Link
+                      href="/account"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
+                    >
+                      <MaterialIcon name="confirmation_number" className="text-base text-primary" />
+                      <span>Portal Wisatawan (Tiket Saya)</span>
+                    </Link>
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors"
+                    >
+                      <MaterialIcon name="dashboard" className="text-base text-primary" />
+                      <span>Dashboard Mitra Travel</span>
+                    </Link>
+                    <Link
+                      href="/register?role=agent"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-secondary hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
+                    >
+                      <MaterialIcon name="person_add" className="text-base text-secondary" />
+                      <span>Daftar Mitra Baru</span>
+                    </Link>
+                    <Link
+                      href="/login"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors"
+                    >
+                      <MaterialIcon name="login" className="text-base text-error" />
+                      <span>{customerSession ? "Ganti Akun / Keluar" : "Masuk Akun"}</span>
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-
-        {/* Mobile Drawer Menu */}
-        {isMobileMenuOpen && (
-          <div className="sm:hidden bg-surface border-t border-outline-variant/20 px-4 py-3 space-y-2 shadow-lg">
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                setIsTrackModalOpen(true);
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-xs font-bold text-left cursor-pointer"
-            >
-              <MaterialIcon name="confirmation_number" className="text-base text-primary" />
-              <span>Cek Pesanan &amp; E-Tiket</span>
-            </button>
-            <Link
-              href="/register?role=agent"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold"
-            >
-              <MaterialIcon name="handshake" className="text-base text-amber-700" />
-              <span>Gabung Jadi Mitra Travel</span>
-            </Link>
-            {!customerSession && (
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <Link
-                  href="/login"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="py-2.5 rounded-xl border border-primary/30 text-primary text-xs font-bold text-center"
-                >
-                  Masuk
-                </Link>
-                <Link
-                  href="/register"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="py-2.5 rounded-xl bg-secondary-container text-white text-xs font-bold text-center"
-                >
-                  Daftar
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
       </header>
 
       {/* MAIN CONTENT */}

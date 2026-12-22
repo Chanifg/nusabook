@@ -92,25 +92,17 @@ test("General Retrieve Booking: normalizePhoneForComparison & POST /api/bookings
   assert.equal(modalSrc.includes("NSB-20261018-QRVM"), false, "Modal tidak boleh membocorkan tombol kode booking contoh");
 });
 
-test("General Home & Explore UX: SSR initialCatalog, clean Traveloka guest navbar, zero dead bell/button, and pax propagation", () => {
+test("General Home & Explore UX: SSR initialCatalog, original Navbar preserved with verified BookingRetrieveModal, and pax propagation", () => {
   const homeSrc = read("app/page.tsx");
   assert.ok(homeSrc.includes("fetchPublicCatalog"), "Home page harus mem-fetch initialCatalog di server");
   assert.ok(homeSrc.includes("initialCatalog"), "Home page harus meneruskan initialCatalog ke MarketplaceExplorePage");
 
   const exploreSrc = read("app/explore/page.tsx");
-  assert.equal(
-    exploreSrc.includes('name="notifications"'),
-    false,
-    "Tombol lonceng notifikasi mati harus dihapus dari Navbar publik"
-  );
-  assert.equal(
-    exploreSrc.includes("Portal Akses"),
-    false,
-    "Label membingungkan 'Portal Akses' saat belum login harus diganti tombol Masuk & Daftar"
-  );
-  assert.ok(exploreSrc.includes('href="/login"'), "Navbar tamu harus memiliki tombol Masuk ke /login");
-  assert.ok(exploreSrc.includes('href="/register"'), "Navbar tamu harus memiliki tombol Daftar ke /register");
-  assert.ok(exploreSrc.includes("BookingRetrieveModal"), "Navbar harus memakai BookingRetrieveModal terverifikasi");
+  assert.ok(exploreSrc.includes("Cek Tiket Saya"), "Navbar awal harus mempertahankan tombol Cek Tiket Saya");
+  assert.ok(exploreSrc.includes("Akun Pelanggan"), "Navbar awal harus mempertahankan tombol Akun Pelanggan");
+  assert.ok(exploreSrc.includes("Gabung Mitra"), "Navbar awal harus mempertahankan tombol Gabung Mitra");
+  assert.ok(exploreSrc.includes("Portal Akses"), "Navbar awal harus mempertahankan dropdown Portal Akses");
+  assert.ok(exploreSrc.includes("BookingRetrieveModal"), "Tombol Cek Tiket Saya harus tetap memakai BookingRetrieveModal terverifikasi");
   assert.ok(exploreSrc.includes("handleSearchSubmit"), "Tombol Cari Kuota harus memiliki handler aktif");
   assert.ok(exploreSrc.includes("formatLocalDateKey"), "Filter kalender harus memakai formatLocalDateKey bebas bug UTC");
   assert.ok(exploreSrc.includes("prefetch={false}"), "Kartu katalog harus mencegah badai auto-prefetch SSR");
