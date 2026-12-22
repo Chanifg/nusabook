@@ -62,3 +62,58 @@ test("Mitra Manifest & Profile: zero mock passengers and zero dummy profile defa
   assert.ok(!profileSrc.includes("Bambang Pamungkas"), "ProfileForm must not default to Bambang Pamungkas");
   assert.ok(!profileSrc.includes("8291038491"), "ProfileForm must not default to dummy bank account");
 });
+
+test("Mitra Backoffice: zero mock metrics across dashboard, packages, and schedules", () => {
+  const dashSrc = read("app/(backoffice)/dashboard/page.tsx");
+  assert.ok(!dashSrc.includes("1.420"), "Dashboard must not hardcode 1.420 storefront sessions");
+  assert.ok(!dashSrc.includes("6.8%"), "Dashboard must not hardcode 6.8% conversion");
+  assert.ok(!dashSrc.includes("248 Ulasan"), "Dashboard must not hardcode 248 Ulasan");
+  assert.ok(!dashSrc.includes("HiAce + Jeep Standby"), "Dashboard must not hardcode armada");
+  assert.ok(!dashSrc.includes("Mas Dimas"), "Dashboard must not hardcode Tour Leader");
+  assert.ok(!dashSrc.includes("82% alokasi"), "Dashboard must not hardcode 82% escrow split");
+
+  const pkgSrc = read("components/dashboard/packages-list.tsx");
+  assert.ok(!pkgSrc.includes("Open Trip Bromo Sunrise"), "PackagesList must not hardcode Bromo fallback");
+  assert.ok(!pkgSrc.includes("Rp 111,6 Jt"), "PackagesList must not hardcode GMV");
+  assert.ok(!pkgSrc.includes("248 Pax"), "PackagesList must not hardcode 248 Pax");
+  assert.ok(!pkgSrc.includes("Benchmark Industri"), "PackagesList must not hardcode benchmark");
+  assert.ok(!pkgSrc.includes("pesona-merapi"), "PackagesList must not default to pesona-merapi");
+
+  const schSrc = read("components/dashboard/schedules-list.tsx");
+  assert.ok(!schSrc.includes("totalSeats > 0 ? totalSeats : 420"), "SchedulesList must not fallback to 420 seats");
+  assert.ok(!schSrc.includes("bookedSeats > 0 ? bookedSeats : 374"), "SchedulesList must not fallback to 374 booked");
+  assert.ok(!schSrc.includes("reservedSeats > 0 ? reservedSeats : 12"), "SchedulesList must not fallback to 12 reserved");
+  assert.ok(!schSrc.includes("TERCAPAI 106%"), "SchedulesList must not hardcode TERCAPAI 106%");
+  assert.ok(!schSrc.includes("3 detik lalu"), "SchedulesList must not hardcode fake heartbeat");
+  assert.ok(!schSrc.includes("14:20"), "SchedulesList must not hardcode 14:20 hold TTL");
+});
+
+test("Logout Relocation: moved from sidebar to header profile dropdown and profile/settings page for Mitra & Super Admin", () => {
+  const mitraSidebar = read("components/dashboard/sidebar.tsx");
+  assert.ok(!mitraSidebar.includes("Keluar Akun"), "Mitra sidebar must not contain Keluar Akun button");
+
+  const mitraHeader = read("components/dashboard/header.tsx");
+  assert.ok(mitraHeader.includes("Keluar Akun"), "Mitra header profile dropdown must contain Keluar Akun");
+  assert.ok(mitraHeader.includes('aria-haspopup="menu"'), "Mitra header profile dropdown must have accessible menu semantics");
+
+  const mitraProfile = read("components/dashboard/profile-form.tsx");
+  assert.ok(mitraProfile.includes("Keluar Akun"), "Mitra profile page must contain Keluar Akun action");
+
+  const adminShell = read("components/admin/admin-shell.tsx");
+  const asideEnd = adminShell.indexOf("</aside>");
+  assert.ok(asideEnd > 0, "AdminShell must have an aside sidebar");
+  assert.ok(
+    !adminShell.slice(0, asideEnd).includes("Keluar dari Console"),
+    "Super Admin sidebar must not contain Keluar dari Console button"
+  );
+  assert.ok(
+    adminShell.slice(asideEnd).includes("Keluar dari Console"),
+    "Super Admin header profile dropdown must contain Keluar dari Console"
+  );
+
+  const adminSettings = read("components/admin/platform-settings-panel.tsx");
+  assert.ok(
+    adminSettings.includes("Keluar dari Console"),
+    "Super Admin settings panel must contain Keluar dari Console action"
+  );
+});

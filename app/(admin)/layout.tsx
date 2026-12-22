@@ -65,6 +65,7 @@ export default async function AdminLayout({
   return (
     <AdminShell
       adminName={adminName}
+      adminEmail={user.email || ""}
       initials={initials}
       pendingKycCount={unverifiedRes.count || 0}
       pendingPayoutCount={pendingPayoutRes.count || 0}

@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { usePathname } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 
 interface SidebarProps {
@@ -21,7 +20,6 @@ export function Sidebar({
   onClose,
 }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
 
   const navItems = [
     {
@@ -55,18 +53,6 @@ export function Sidebar({
       exact: false,
     },
   ];
-
-  const handleLogout = async () => {
-    try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
-    } catch (err) {
-      console.error("Logout error:", err);
-    } finally {
-      router.push("/login");
-      router.refresh();
-    }
-  };
 
   const isActive = (itemHref: string, exact: boolean) => {
     if (itemHref === "#") return false;
@@ -172,10 +158,9 @@ export function Sidebar({
           </nav>
         </div>
 
-        {/* Storefront Switcher & Logout */}
-        <div className="p-space-md bg-surface-container-lowest border-t border-outline-variant/20 mt-space-lg">
-
-          {agentSlug && (
+        {/* Storefront Switcher */}
+        {agentSlug && (
+          <div className="p-space-md bg-surface-container-lowest border-t border-outline-variant/20 mt-space-lg">
             <Link
               href={`/${agentSlug}`}
               target="_blank"
@@ -191,17 +176,8 @@ export function Sidebar({
               </div>
               <MaterialIcon name="open_in_new" className="text-sm text-on-surface-variant" />
             </Link>
-          )}
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex items-center justify-center gap-1.5 w-full mt-space-sm py-2 px-space-sm text-caption font-semibold text-error hover:bg-error-container/20 rounded-lg transition-colors"
-          >
-            <MaterialIcon name="logout" className="text-base" />
-            <span>Keluar Akun</span>
-          </button>
-        </div>
+          </div>
+        )}
       </aside>
     </>
   );

@@ -32,9 +32,10 @@ export default async function DashboardPage() {
   > = [];
   let recentBookings: BookingWithSchedule[] = [];
   let packages: TourPackageSummary[] = [];
+  let payoutsData: Array<{ amount: number | null; status: string | null }> = [];
 
   if (agentId) {
-    const [metricsRes, recentRes, packagesRes] = await Promise.all([
+    const [metricsRes, recentRes, packagesRes, payoutsRes] = await Promise.all([
       supabase
         .from("bookings")
         .select("total_amount, platform_fee, agent_payout_amount, total_pax")
@@ -51,11 +52,16 @@ export default async function DashboardPage() {
         .select("id, title, slug, category, destination_city, is_published, created_at")
         .eq("agent_id", agentId)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("agent_payouts")
+        .select("amount, status")
+        .eq("agent_id", agentId),
     ]);
 
     paidBookingsData = metricsRes.data || [];
     recentBookings = (recentRes.data as unknown as BookingWithSchedule[]) || [];
     packages = packagesRes.data || [];
+    payoutsData = (payoutsRes.data as Array<{ amount: number | null; status: string | null }>) || [];
   }
 
   const packageIds = packages.map((p) => p.id);
@@ -89,23 +95,31 @@ export default async function DashboardPage() {
     0
   );
 
+  const totalDitransfer = payoutsData
+    .filter((p) => p.status === "TRANSFERRED")
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
   const displayKursiTerjual = kursiTerjual;
-  const displayEscrow = pendapatanBersih;
-  const displaySiapCair = 0;
+  const displaySiapCair = totalDitransfer;
+  const displayEscrow = Math.max(0, pendapatanBersih - totalDitransfer);
+  const totalDanaEscrow = displayEscrow + displaySiapCair;
+  const escrowPct = totalDanaEscrow > 0 ? Math.round((displayEscrow / totalDanaEscrow) * 100) : 0;
+  const dicairkanPct = totalDanaEscrow > 0 ? Math.max(0, 100 - escrowPct) : 0;
   const displayReserved = totalReservedSeats;
+  const publishedPackagesCount = packages.filter((p) => p.is_published).length;
 
   // Format month and day helper
   const formatDepartureDate = (dateStr?: string) => {
-    if (!dateStr) return { month: "OKT", day: "18" };
+    if (!dateStr) return { month: "-", day: "-" };
     try {
       const d = new Date(dateStr);
       const months = ["JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES"];
       return {
-        month: months[d.getMonth()] || "OKT",
+        month: months[d.getMonth()] || "-",
         day: String(d.getDate()).padStart(2, "0"),
       };
     } catch {
-      return { month: "OKT", day: "18" };
+      return { month: "-", day: "-" };
     }
   };
 
@@ -355,37 +369,6 @@ export default async function DashboardPage() {
                           </Link>
                         </div>
                       </div>
-
-                      {/* Logistics details strip (Clean with Segera Hadir note) */}
-                      <div className="bg-surface-container-lowest p-space-sm rounded-lg grid grid-cols-1 sm:grid-cols-3 gap-space-sm text-caption font-caption">
-                        <div className="flex items-center gap-2">
-                          <MaterialIcon name="airport_shuttle" className="text-base text-primary" />
-                          <div className="flex flex-col">
-                            <span className="text-on-surface-variant">Armada Shuttle:</span>
-                            <span className="font-body-semibold text-on-surface truncate">
-                              HiAce + Jeep Standby
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <MaterialIcon name="support_agent" className="text-base text-primary" />
-                          <div className="flex flex-col">
-                            <span className="text-on-surface-variant">Tour Leader:</span>
-                            <span className="font-body-semibold text-on-surface truncate">
-                              Mas Dimas (Siap Tugas)
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <MaterialIcon name="local_police" className="text-base text-primary" />
-                          <div className="flex flex-col">
-                            <span className="text-on-surface-variant">Asuransi &amp; Izin:</span>
-                            <span className="font-body-semibold text-primary truncate">
-                              Polis Jasa Raharja Terbit
-                            </span>
-                          </div>
-                        </div>
-                      </div>
                     </div>
                   );
                 })
@@ -427,18 +410,12 @@ export default async function DashboardPage() {
                 <div className="flex items-center gap-2">
                   <MaterialIcon name="receipt_long" className="text-primary text-xl" />
                   <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                    Ringkasan Pemesanan Masuk Terbaru (Live Feed)
+                    Ringkasan Pemesanan Masuk Terbaru
                   </h2>
                 </div>
                 <p className="font-caption text-caption text-on-surface-variant mt-0.5">
-                  Transaksi otomatis diverifikasi gateway dan dana masuk vault escrow.
+                  Daftar pemesanan terbaru yang tercatat pada akun mitra Anda.
                 </p>
-              </div>
-              <div className="flex items-center gap-1 self-start sm:self-auto">
-                <span className="w-2 h-2 rounded-full bg-secondary-container animate-pulse" />
-                <span className="font-micro-badge text-micro-badge font-semibold text-secondary uppercase tracking-wider">
-                  Payment Webhook Connected
-                </span>
               </div>
             </div>
 
@@ -488,7 +465,7 @@ export default async function DashboardPage() {
                         </td>
                         <td className="py-3 px-3">
                           <span className="px-2 py-0.5 rounded bg-surface-container font-micro-badge text-micro-badge font-semibold text-on-surface">
-                            {b.payment_method || "Midtrans VA"}
+                            {b.payment_method || "Transfer Manual"}
                           </span>
                         </td>
                         <td className="py-3 px-3">
@@ -626,8 +603,16 @@ export default async function DashboardPage() {
                 </span>
               </div>
               <div className="w-full bg-surface-container rounded-full h-3 overflow-hidden flex">
-                <div className="bg-primary h-3" style={{ width: "82%" }} title="Dalam Escrow: 82%" />
-                <div className="bg-secondary-container h-3" style={{ width: "18%" }} title="Sudah Dicairkan: 18%" />
+                <div
+                  className="bg-primary h-3"
+                  style={{ width: `${escrowPct}%` }}
+                  title={`Dalam Escrow: ${escrowPct}%`}
+                />
+                <div
+                  className="bg-secondary-container h-3"
+                  style={{ width: `${dicairkanPct}%` }}
+                  title={`Sudah Dicairkan: ${dicairkanPct}%`}
+                />
               </div>
               <div className="grid grid-cols-2 gap-2 mt-1">
                 <div className="flex flex-col p-2 rounded bg-surface-container-low">
@@ -637,7 +622,9 @@ export default async function DashboardPage() {
                   <span className="font-title-md text-title-md font-bold text-on-surface">
                     {formatRupiah(displayEscrow)}
                   </span>
-                  <span className="font-caption text-caption text-on-surface-variant">82% alokasi</span>
+                  <span className="font-caption text-caption text-on-surface-variant">
+                    {escrowPct}% alokasi
+                  </span>
                 </div>
                 <div className="flex flex-col p-2 rounded bg-surface-container-low">
                   <span className="font-micro-badge text-micro-badge text-secondary uppercase font-bold">
@@ -646,7 +633,9 @@ export default async function DashboardPage() {
                   <span className="font-title-md text-title-md font-bold text-on-surface">
                     {formatRupiah(displaySiapCair)}
                   </span>
-                  <span className="font-caption text-caption text-on-surface-variant">18% ke Rekening</span>
+                  <span className="font-caption text-caption text-on-surface-variant">
+                    {dicairkanPct}% ke Rekening
+                  </span>
                 </div>
               </div>
             </div>
@@ -666,34 +655,52 @@ export default async function DashboardPage() {
                 <MaterialIcon name="storefront" className="text-primary text-xl" />
                 <h2 className="font-title-md text-title-md text-on-surface font-bold">Storefront Publik</h2>
               </div>
-              <span className="inline-flex items-center gap-1 font-micro-badge text-micro-badge font-bold text-primary">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" /> ONLINE
+              <span
+                className={`inline-flex items-center gap-1 font-micro-badge text-micro-badge font-bold ${
+                  agent?.is_verified ? "text-primary" : "text-amber-700"
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    agent?.is_verified ? "bg-primary animate-pulse" : "bg-amber-500"
+                  }`}
+                />{" "}
+                {agent?.is_verified ? "AKTIF" : "MENUNGGU VERIFIKASI"}
               </span>
             </div>
 
             <div className="flex items-center gap-space-sm p-2 rounded-lg bg-surface-container-low">
               <MaterialIcon name="link" className="text-primary text-base" />
               <span className="font-caption text-caption font-mono text-on-surface font-semibold truncate">
-                {agentSlug}.nusabook.id
+                {agentSlug ? `${agentSlug}.nusabook.id` : "Slug usaha belum diatur"}
               </span>
             </div>
 
-            {/* Storefront Metrics */}
+            {/* Storefront Live Summary */}
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="flex flex-col p-2 rounded bg-surface-container-low">
-                <span className="font-headline-sm text-headline-sm font-bold text-on-surface">1.420</span>
-                <span className="font-micro-badge text-micro-badge text-on-surface-variant">Sesi Hari Ini</span>
+                <span className="font-headline-sm text-headline-sm font-bold text-on-surface">
+                  {publishedPackagesCount}
+                </span>
+                <span className="font-micro-badge text-micro-badge text-on-surface-variant">
+                  Paket Aktif
+                </span>
               </div>
               <div className="flex flex-col p-2 rounded bg-surface-container-low">
-                <span className="font-headline-sm text-headline-sm font-bold text-primary">6.8%</span>
-                <span className="font-micro-badge text-micro-badge text-on-surface-variant">Konversi</span>
+                <span className="font-headline-sm text-headline-sm font-bold text-primary">
+                  {upcomingSchedules.length}
+                </span>
+                <span className="font-micro-badge text-micro-badge text-on-surface-variant">
+                  Jadwal Buka
+                </span>
               </div>
               <div className="flex flex-col p-2 rounded bg-surface-container-low">
-                <div className="flex items-center justify-center gap-1">
-                  <span className="font-headline-sm text-headline-sm font-bold text-secondary">4.9</span>
-                  <MaterialIcon name="star" className="text-sm text-secondary-container" />
-                </div>
-                <span className="font-micro-badge text-micro-badge text-on-surface-variant">248 Ulasan</span>
+                <span className="font-headline-sm text-headline-sm font-bold text-secondary">
+                  {displayKursiTerjual}
+                </span>
+                <span className="font-micro-badge text-micro-badge text-on-surface-variant">
+                  Peserta Lunas
+                </span>
               </div>
             </div>
 

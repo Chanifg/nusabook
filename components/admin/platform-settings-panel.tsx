@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { MaterialIcon } from "@/components/ui/icon";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import type {
@@ -25,11 +27,27 @@ export function PlatformSettingsPanel({
   onSaved,
   onNotify,
 }: PlatformSettingsPanelProps) {
+  const router = useRouter();
   const [activeSection, setActiveSection] =
     useState<SettingsSection>("payment");
   const [form, setForm] = useState<PlatformSettings>(initialSettings);
   const [saving, setSaving] = useState(false);
   const [uploadingQris, setUploadingQris] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error("Logout error:", err);
+    } finally {
+      router.push("/login");
+      router.refresh();
+    }
+  };
 
   const handleBankChange = (
     idx: number,
@@ -682,6 +700,26 @@ export function PlatformSettingsPanel({
           </div>
         </section>
       )}
+      {/* Sesi Akun Super Admin */}
+      <section className="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/30 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-on-surface">
+            Sesi Akun Super Admin
+          </h2>
+          <p className="text-xs text-on-surface-variant mt-0.5">
+            Akhiri sesi konsol Super Admin pada perangkat ini untuk keamanan akses.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={isLoggingOut}
+          onClick={handleSignOut}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-60"
+        >
+          <MaterialIcon name="logout" className="text-base" />
+          <span>{isLoggingOut ? "Keluar..." : "Keluar dari Console"}</span>
+        </button>
+      </section>
     </form>
   );
 }

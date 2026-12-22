@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -29,6 +29,7 @@ const ADMIN_NAV_ITEMS: Array<{
 
 interface AdminShellProps {
   adminName: string;
+  adminEmail?: string;
   initials: string;
   pendingKycCount: number;
   pendingPayoutCount: number;
@@ -38,6 +39,7 @@ interface AdminShellProps {
 
 function AdminShellInner({
   adminName,
+  adminEmail = "",
   initials,
   pendingKycCount,
   pendingPayoutCount,
@@ -56,7 +58,36 @@ function AdminShellInner({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showNotifPopover, setShowNotifPopover] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [globalQuery, setGlobalQuery] = useState(searchParams.get("q") || "");
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showProfileMenu) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(event.target as Node)
+      ) {
+        setShowProfileMenu(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowProfileMenu(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showProfileMenu]);
 
   const handleGlobalSearch = (value: string) => {
     setGlobalQuery(value);
@@ -71,9 +102,17 @@ function AdminShellInner({
   };
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error("Logout error:", err);
+    } finally {
+      setShowProfileMenu(false);
+      router.push("/login");
+      router.refresh();
+    }
   };
 
   const totalNotifications =
@@ -171,13 +210,13 @@ function AdminShellInner({
           </div>
         </div>
 
-        {/* Bottom Status & Sign Out */}
-        <div className="p-4 space-y-3">
+        {/* Bottom Status */}
+        <div className="p-4">
           <div className="p-4 bg-surface-container border border-outline-variant/30 rounded-xl">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
                 <MaterialIcon name="dns" className="text-sm text-primary" />
-                SLA & Node
+                SLA &amp; Node
               </span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
@@ -188,15 +227,6 @@ function AdminShellInner({
               99.98% operational uptime.
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-outline-variant/40 text-xs font-semibold text-rose-700 bg-rose-50/70 hover:bg-rose-100 transition-colors cursor-pointer"
-          >
-            <MaterialIcon name="logout" className="text-base" />
-            <span>Keluar dari Console</span>
-          </button>
         </div>
       </aside>
 
@@ -314,18 +344,96 @@ function AdminShellInner({
 
             <div className="h-7 w-px bg-outline-variant/30" />
 
-            <div className="flex items-center gap-3">
-              <div className="text-right hidden sm:block">
-                <p className="text-xs font-bold text-on-surface leading-tight">
-                  {adminName}
-                </p>
-                <p className="text-[11px] text-on-surface-variant">
-                  Super Admin
-                </p>
-              </div>
-              <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold text-xs shadow-sm">
-                {initials}
-              </div>
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNotifPopover(false);
+                  setShowProfileMenu((prev) => !prev);
+                }}
+                aria-expanded={showProfileMenu}
+                aria-haspopup="menu"
+                aria-label="Menu profil Super Admin"
+                className="flex items-center gap-2.5 min-h-[44px] min-w-[44px] px-2 py-1 rounded-xl hover:bg-surface-container-high transition-colors cursor-pointer"
+              >
+                <div className="text-right hidden sm:block">
+                  <p className="text-xs font-bold text-on-surface leading-tight">
+                    {adminName}
+                  </p>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Super Admin
+                  </p>
+                </div>
+                <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
+                  {initials}
+                </div>
+                <MaterialIcon
+                  name={showProfileMenu ? "expand_less" : "expand_more"}
+                  className="text-lg text-on-surface-variant hidden sm:inline"
+                />
+              </button>
+
+              {showProfileMenu && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-14 w-64 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xl p-2 z-50"
+                >
+                  <div className="px-3 py-2.5 border-b border-outline-variant/20 mb-1">
+                    <p className="text-sm font-bold text-on-surface truncate">
+                      {adminName}
+                    </p>
+                    {adminEmail && (
+                      <p className="text-xs text-on-surface-variant truncate mt-0.5">
+                        {adminEmail}
+                      </p>
+                    )}
+                    <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
+                      Super Admin
+                    </span>
+                  </div>
+
+                  <Link
+                    href="/admin?tab=settings"
+                    role="menuitem"
+                    onClick={() => setShowProfileMenu(false)}
+                    className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-sm text-on-surface hover:bg-surface-container-low transition-colors"
+                  >
+                    <MaterialIcon
+                      name="tune"
+                      className="text-lg text-on-surface-variant"
+                    />
+                    <span>Pengaturan Platform</span>
+                  </Link>
+
+                  <Link
+                    href="/explore"
+                    role="menuitem"
+                    onClick={() => setShowProfileMenu(false)}
+                    className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-sm text-on-surface hover:bg-surface-container-low transition-colors"
+                  >
+                    <MaterialIcon
+                      name="storefront"
+                      className="text-lg text-on-surface-variant"
+                    />
+                    <span>Marketplace Publik</span>
+                  </Link>
+
+                  <div className="my-1 border-t border-outline-variant/20" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isLoggingOut}
+                    onClick={handleSignOut}
+                    className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-sm font-semibold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <MaterialIcon name="logout" className="text-lg" />
+                    <span>
+                      {isLoggingOut ? "Keluar..." : "Keluar dari Console"}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </header>

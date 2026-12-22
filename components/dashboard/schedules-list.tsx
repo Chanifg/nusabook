@@ -36,8 +36,9 @@ export function SchedulesList({
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [packageFilter, setPackageFilter] = useState<string>("ALL");
   const [activeTab, setActiveTab] = useState<"table" | "calendar">("table");
-  const [calMonth, setCalMonth] = useState<number>(9); // 9 = Oktober
-  const [calYear, setCalYear] = useState<number>(2026);
+  const now = new Date();
+  const [calMonth, setCalMonth] = useState<number>(now.getMonth());
+  const [calYear, setCalYear] = useState<number>(now.getFullYear());
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -70,6 +71,8 @@ export function SchedulesList({
   const totalSeats = schedules.reduce((sum, s) => sum + s.total_quota, 0);
   const bookedSeats = schedules.reduce((sum, s) => sum + s.booked_quota, 0);
   const reservedSeats = schedules.reduce((sum, s) => sum + s.reserved_quota, 0);
+  const availableSeats = Math.max(0, totalSeats - bookedSeats - reservedSeats);
+  const openSchedulesCount = schedules.filter((s) => s.status === "OPEN").length;
   const occupancyRate = totalSeats > 0 ? Math.round((bookedSeats / totalSeats) * 100) : 0;
 
   useEffect(() => {
@@ -449,7 +452,7 @@ export function SchedulesList({
                 Total Kursi Terbuka
               </span>
               <span className="font-display text-display text-primary mt-1">
-                {totalSeats > 0 ? totalSeats : 420}
+                {totalSeats}
               </span>
             </div>
             <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
@@ -458,9 +461,9 @@ export function SchedulesList({
           </div>
           <div className="mt-space-md flex items-center gap-space-xs text-on-surface-variant font-caption text-caption">
             <span className="inline-flex items-center gap-0.5 text-primary font-body-semibold">
-              <MaterialIcon name="trending_up" className="text-sm" /> +32 slot
+              {openSchedulesCount} batch OPEN
             </span>
-            <span>dibanding pekan lalu</span>
+            <span>dari {schedules.length} total batch</span>
           </div>
         </div>
 
@@ -473,7 +476,7 @@ export function SchedulesList({
               </span>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="font-display text-display text-on-surface">
-                  {bookedSeats > 0 ? bookedSeats : 374}
+                  {bookedSeats}
                 </span>
                 <span className="font-title-md text-title-md text-primary font-bold">
                   {occupancyRate}%
@@ -487,7 +490,7 @@ export function SchedulesList({
           <div className="mt-space-md flex items-center justify-between text-on-surface-variant font-caption text-caption">
             <span>Okupansi Rata-rata</span>
             <span className="font-micro-badge text-micro-badge bg-surface-container-high text-primary px-space-xs py-0.5 rounded font-semibold">
-              TERCAPAI 106%
+              {availableSeats} kursi tersedia
             </span>
           </div>
         </div>
@@ -500,7 +503,7 @@ export function SchedulesList({
                 Pessimistic Hold Live
               </span>
               <span className="font-display text-display text-secondary mt-1">
-                {reservedSeats > 0 ? reservedSeats : 12}
+                {reservedSeats}
               </span>
             </div>
             <div className="w-10 h-10 rounded-lg bg-surface-container-lowest/80 flex items-center justify-center text-secondary group-hover:scale-110 transition-transform shadow-xs">
@@ -532,8 +535,8 @@ export function SchedulesList({
             </div>
           </div>
           <div className="mt-space-md flex items-center gap-space-xs text-on-surface-variant font-caption text-caption">
-            <MaterialIcon name="verified" className="text-sm text-primary" />
-            <span>Manifes aman, armada terkonfirmasi</span>
+            <MaterialIcon name="inventory_2" className="text-sm text-primary" />
+            <span>{packages.length} paket wisata terdaftar</span>
           </div>
         </div>
       </section>
@@ -562,19 +565,14 @@ export function SchedulesList({
           </div>
         </div>
         <div className="flex items-center gap-space-xs self-start md:self-center shrink-0">
-          <div className="flex flex-col items-end text-right">
-            <span className="font-micro-badge text-micro-badge text-on-surface-variant font-medium">
-              Heartbeat Sinkronisasi
-            </span>
-            <span className="font-caption text-caption text-primary font-bold">3 detik lalu</span>
-          </div>
           <button
             type="button"
             onClick={() => router.refresh()}
-            className="p-space-xs text-primary hover:bg-surface-container-high rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-primary bg-surface-container-lowest hover:bg-surface-container-high rounded-lg transition-colors border border-outline-variant/20"
             title="Muat ulang data kuota"
           >
-            <MaterialIcon name="refresh" className="text-lg" />
+            <MaterialIcon name="refresh" className="text-base" />
+            <span>Segarkan Data</span>
           </button>
         </div>
       </section>
@@ -703,12 +701,13 @@ export function SchedulesList({
               <button
                 type="button"
                 onClick={() => {
-                  setCalMonth(9);
-                  setCalYear(2026);
+                  const today = new Date();
+                  setCalMonth(today.getMonth());
+                  setCalYear(today.getFullYear());
                 }}
                 className="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container-low text-xs font-semibold text-primary transition-colors"
               >
-                Reset ke Okt 2026
+                Bulan Ini
               </button>
             </div>
 
@@ -758,8 +757,11 @@ export function SchedulesList({
 
                   const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
                   const daySchedules = filteredSchedules.filter((s) => s.departure_date === dateStr);
+                  const todayDate = new Date();
                   const isToday =
-                    calYear === 2026 && calMonth === 9 && dayNum === 18;
+                    calYear === todayDate.getFullYear() &&
+                    calMonth === todayDate.getMonth() &&
+                    dayNum === todayDate.getDate();
 
                   return (
                     <div
@@ -810,7 +812,9 @@ export function SchedulesList({
                                 {sch.tour_package?.title || "Paket Wisata"}
                               </div>
                               <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-semibold mt-0.5">
-                                <span>00:15 WIB</span>
+                                <span className="truncate max-w-[60px]">
+                                  {sch.tour_package?.destination_city || "Trip"}
+                                </span>
                                 <span className="font-bold">
                                   {isFull
                                     ? "Full"
@@ -877,9 +881,9 @@ export function SchedulesList({
           <table className="w-full text-left border-collapse">
             <thead className="bg-surface-container font-caption text-caption uppercase text-on-surface-variant tracking-wider">
               <tr>
-                <th className="py-space-sm px-space-md font-semibold">Tanggal Berangkat &amp; Jam</th>
-                <th className="py-space-sm px-space-md font-semibold">Paket Wisata &amp; Leader</th>
-                <th className="py-space-sm px-space-md font-semibold">Alokasi Armada</th>
+                <th className="py-space-sm px-space-md font-semibold">Tanggal Berangkat</th>
+                <th className="py-space-sm px-space-md font-semibold">Paket Wisata &amp; Kota</th>
+                <th className="py-space-sm px-space-md font-semibold">Kategori</th>
                 <th className="py-space-sm px-space-md font-semibold w-56">Okupansi Kuota</th>
                 <th className="py-space-sm px-space-md font-semibold">Hold TTL</th>
                 <th className="py-space-sm px-space-md font-semibold">Harga / Pax</th>
@@ -913,7 +917,10 @@ export function SchedulesList({
                             {formatDateDay(sch.departure_date)}
                           </span>
                           <span className="font-caption text-caption text-primary font-medium flex items-center gap-1 mt-0.5">
-                            <MaterialIcon name="schedule" className="text-xs" /> 00:15 WIB
+                            <MaterialIcon name="event" className="text-xs" />{" "}
+                            {sch.return_date && sch.return_date !== sch.departure_date
+                              ? `s/d ${sch.return_date}`
+                              : "Trip 1 Hari"}
                           </span>
                           <span className="font-micro-badge text-micro-badge text-on-surface-variant mt-1">
                             ID: {sch.id.slice(0, 8).toUpperCase()}
@@ -927,23 +934,16 @@ export function SchedulesList({
                             {sch.tour_package?.title || "Paket Wisata"}
                           </span>
                           <div className="flex items-center gap-space-xs mt-1 text-on-surface-variant font-caption text-caption">
-                            <MaterialIcon name="badge" className="text-sm text-outline" />
-                            <span>Tour Leader Lapangan</span>
+                            <MaterialIcon name="location_on" className="text-sm text-outline" />
+                            <span>{sch.tour_package?.destination_city || "-"}</span>
                           </div>
                         </div>
                       </td>
 
                       <td className="py-space-md px-space-md align-top">
-                        <div className="flex flex-col gap-1 font-caption text-caption">
-                          <div className="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-low text-on-surface">
-                            <MaterialIcon name="airport_shuttle" className="text-xs text-primary" />
-                            <span>HiAce / Shuttle</span>
-                          </div>
-                          <div className="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-low text-on-surface">
-                            <MaterialIcon name="minor_crash" className="text-xs text-secondary" />
-                            <span>Jeep Standby</span>
-                          </div>
-                        </div>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-low text-on-surface font-caption text-caption font-semibold">
+                          {sch.tour_package?.category === "private_trip" ? "Private Trip" : "Open Trip"}
+                        </span>
                       </td>
 
                       <td className="py-space-md px-space-md align-top">
@@ -1001,9 +1001,9 @@ export function SchedulesList({
                       <td className="py-space-md px-space-md align-top">
                         {sch.reserved_quota > 0 ? (
                           <div className="inline-flex items-center gap-1 px-space-xs py-1 rounded bg-secondary-fixed text-on-secondary-fixed font-caption text-caption shadow-xs">
-                            <MaterialIcon name="timelapse" className="text-xs text-secondary animate-spin" />
+                            <MaterialIcon name="timelapse" className="text-xs text-secondary" />
                             <span className="font-body-semibold text-body-semibold font-mono">
-                              14:20
+                              Aktif
                             </span>
                           </div>
                         ) : (
