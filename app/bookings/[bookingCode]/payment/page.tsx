@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { createClient } from "@/lib/supabase/client";
+import { buildCsWhatsappUrl } from "@/lib/config/site";
 
 function formatRupiah(amount: number): string {
   return "Rp " + amount.toLocaleString("id-ID");
@@ -27,11 +28,11 @@ interface PaymentOption {
 
 const PAYMENT_OPTIONS: PaymentOption[] = [
   {
-    id: "BCA_VA",
+    id: "BCAVA",
     name: "BCA Virtual Account",
     bankCode: "BCA",
-    accountNumber: "88019500011",
-    accountName: "Nusabook Escrow (BCA)",
+    accountNumber: "",
+    accountName: "Nusabook Escrow (BCA VA)",
     badge: "Verifikasi Otomatis",
     type: "VA",
     instructions: {
@@ -45,68 +46,68 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
         tab1: [
           { step: 1, title: "Buka aplikasi BCA mobile", desc: "Login ke m-BCA dengan memasukkan 6 karakter kode akses." },
           { step: 2, title: "Pilih m-Transfer > BCA Virtual Account", desc: "Pilih menu m-Transfer lalu ketuk opsi BCA Virtual Account." },
-          { step: 3, title: "Masukkan Nomor Virtual Account", desc: "Ketik atau tempel nomor 88019500011 lalu tekan Send." },
+          { step: 3, title: "Masukkan Nomor Virtual Account", desc: "Ketik atau tempel nomor Virtual Account pada tagihan di atas lalu tekan Send." },
           { step: 4, title: "Konfirmasi & Masukkan PIN", desc: "Periksa nama penerima Nusabook dan nominal, lalu masukkan 6 digit PIN m-BCA." },
         ],
         tab2: [
           { step: 1, title: "Buka aplikasi myBCA", desc: "Login dengan BCA ID Anda." },
           { step: 2, title: "Pilih Transfer > Virtual Account", desc: "Pilih menu Transfer lalu pilih opsi Virtual Account." },
-          { step: 3, title: "Ketik Nomor 88019500011", desc: "Pilih rekening sumber dana lalu masukkan nomor VA." },
+          { step: 3, title: "Masukkan Nomor Virtual Account", desc: "Pilih rekening sumber dana lalu masukkan nomor VA yang tertera." },
           { step: 4, title: "Selesaikan Pembayaran", desc: "Konfirmasi tagihan dan otorisasi dengan PIN myBCA." },
         ],
         tab3: [
           { step: 1, title: "Login ke KlikBCA Individual", desc: "Masukkan User ID dan PIN KlikBCA Anda." },
           { step: 2, title: "Pilih Transfer Dana > Transfer ke BCA Virtual Account", desc: "Buka menu transfer dana VA." },
-          { step: 3, title: "Masukkan Nomor 88019500011", desc: "Pastikan nominal tagihan sesuai lalu kirim respon KeyBCA." },
+          { step: 3, title: "Masukkan Nomor Virtual Account", desc: "Pastikan nominal tagihan sesuai lalu kirim respon KeyBCA." },
         ],
         tab4: [
           { step: 1, title: "Masukkan Kartu & PIN ATM BCA", desc: "Masukkan kartu debit di ATM BCA lalu ketik PIN 6 digit Anda." },
           { step: 2, title: "Pilih Transaksi Lainnya > Transfer", desc: "Pilih Ke Rekening BCA Virtual Account." },
-          { step: 3, title: "Ketik 88019500011 & Konfirmasi", desc: "Periksa detail tagihan di layar lalu tekan Ya." },
+          { step: 3, title: "Masukkan Nomor VA & Konfirmasi", desc: "Periksa detail tagihan di layar lalu tekan Ya." },
         ],
       },
     },
   },
   {
-    id: "MANDIRI_VA",
+    id: "MANDIRIVA",
     name: "Mandiri Virtual Account",
     bankCode: "MANDIRI",
-    accountNumber: "89012300022",
-    accountName: "Nusabook Escrow (Mandiri)",
+    accountNumber: "",
+    accountName: "Nusabook Escrow (Mandiri VA)",
     badge: "Verifikasi Otomatis",
     type: "VA",
     instructions: {
       tabs: [
-        { id: "tab1", label: "Livin' by Mandiri (Kuning)", icon: "smartphone" },
+        { id: "tab1", label: "Livin' by Mandiri", icon: "smartphone" },
         { id: "tab2", label: "Mandiri Internet", icon: "laptop_mac" },
         { id: "tab3", label: "ATM Mandiri", icon: "local_atm" },
       ],
       steps: {
         tab1: [
           { step: 1, title: "Buka aplikasi Livin' by Mandiri", desc: "Login menggunakan sidik jari atau password Livin'." },
-          { step: 2, title: "Pilih Menu Bayar > Virtual Account", desc: "Ketik penyedia jasa Nusabook atau kode 89012." },
-          { step: 3, title: "Masukkan Nomor 89012300022", desc: "Pastikan nominal tagihan tertera sesuai pemesanan." },
+          { step: 2, title: "Pilih Menu Bayar > Virtual Account", desc: "Pilih penyedia jasa atau masukkan nomor VA tagihan Anda." },
+          { step: 3, title: "Periksa Nominal & Konfirmasi", desc: "Pastikan nominal tagihan tertera sesuai pemesanan." },
           { step: 4, title: "Konfirmasi & Masukkan PIN Livin'", desc: "Ketuk Lanjut Bayar dan masukkan PIN 6 digit Livin' Anda." },
         ],
         tab2: [
           { step: 1, title: "Login Mandiri Online", desc: "Buka ib.bankmandiri.co.id dan masukkan kredensial Anda." },
-          { step: 2, title: "Pilih Bayar > Multi Payment", desc: "Pilih rekening sumber dan masukkan kode Nusabook." },
+          { step: 2, title: "Pilih Bayar > Multi Payment", desc: "Pilih rekening sumber dan masukkan kode VA tagihan Anda." },
           { step: 3, title: "Otorisasi Transaksi", desc: "Masukkan respon token Mandiri untuk menyelesaikan pembayaran." },
         ],
         tab3: [
           { step: 1, title: "Masukkan Kartu ATM & PIN", desc: "Pilih menu Bayar/Beli lalu pilih Multi Payment." },
-          { step: 2, title: "Masukkan Kode Perusahaan & Nomor VA", desc: "Masukkan nomor 89012300022 lalu tekan Benar." },
+          { step: 2, title: "Masukkan Kode Perusahaan & Nomor VA", desc: "Masukkan nomor VA yang tertera di layar lalu tekan Benar." },
           { step: 3, title: "Konfirmasi & Selesai", desc: "Periksa nama Nusabook dan tekan Ya pada layar ATM." },
         ],
       },
     },
   },
   {
-    id: "BNI_VA",
+    id: "BNIVA",
     name: "BNI Virtual Account",
     bankCode: "BNI",
-    accountNumber: "98812300033",
-    accountName: "Nusabook Escrow (BNI)",
+    accountNumber: "",
+    accountName: "Nusabook Escrow (BNI VA)",
     badge: "Verifikasi Otomatis",
     type: "VA",
     instructions: {
@@ -119,26 +120,26 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
         tab1: [
           { step: 1, title: "Buka BNI Mobile Banking", desc: "Login dengan MPIN 6 digit atau biometrik Anda." },
           { step: 2, title: "Pilih Menu Pembayaran > Virtual Account Billing", desc: "Pilih opsi Input Baru." },
-          { step: 3, title: "Masukkan Nomor 98812300033", desc: "Tagihan akan muncul otomatis tanpa perlu input manual." },
+          { step: 3, title: "Masukkan Nomor VA BNI", desc: "Tagihan akan muncul otomatis sesuai rincian pesanan." },
           { step: 4, title: "Masukkan Password Transaksi", desc: "Konfirmasi pembayaran lalu simpan bukti transfer." },
         ],
         tab2: [
           { step: 1, title: "Login BNI Internet Banking", desc: "Buka ibank.bni.co.id lalu pilih Transaksi Pembayaran." },
-          { step: 2, title: "Pilih Virtual Account Billing", desc: "Masukkan nomor 98812300033 lalu selesaikan dengan BNI e-Secure." },
+          { step: 2, title: "Pilih Virtual Account Billing", desc: "Masukkan nomor VA tagihan lalu selesaikan dengan BNI e-Secure." },
         ],
         tab3: [
-          { step: 1, title: "Gunakan ATM BNI", desc: "Pilih Menu Lain > Pembayaran > Menu Berikutnya > Virtual Account Billing." },
-          { step: 2, title: "Ketik Nomor 98812300033", desc: "Konfirmasi nama Nusabook dan tagihan lalu tekan Ya." },
+          { step: 1, title: "Gunakan ATM BNI", desc: "Pilih Menu Lain > Pembayaran > Virtual Account Billing." },
+          { step: 2, title: "Masukkan Nomor VA BNI", desc: "Konfirmasi nama Nusabook dan tagihan lalu tekan Ya." },
         ],
       },
     },
   },
   {
-    id: "BRI_VA",
+    id: "BRIVA",
     name: "BRI Virtual Account (BRIVA)",
     bankCode: "BRI",
-    accountNumber: "12800100044",
-    accountName: "Nusabook Escrow (BRI)",
+    accountNumber: "",
+    accountName: "Nusabook Escrow (BRIVA)",
     badge: "Verifikasi Otomatis",
     type: "VA",
     instructions: {
@@ -150,17 +151,17 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
       steps: {
         tab1: [
           { step: 1, title: "Buka aplikasi BRImo", desc: "Login menggunakan username/password atau fingerprint." },
-          { step: 2, title: "Pilih Menu Tagihan > BRIVA", desc: "Pilih Pembayaran Baru lalu masukkan nomor 12800100044." },
+          { step: 2, title: "Pilih Menu Tagihan > BRIVA", desc: "Pilih Pembayaran Baru lalu masukkan nomor BRIVA pada tagihan." },
           { step: 3, title: "Konfirmasi Rincian", desc: "Pastikan nominal tagihan dan nama Nusabook sesuai." },
           { step: 4, title: "Masukkan PIN BRImo", desc: "Ketik 6 digit PIN BRImo untuk konfirmasi pembayaran." },
         ],
         tab2: [
-          { step: 1, title: "Login ib.bri.co.id", desc: "Pilih menu Pembayaran > BRIVA lalu masukkan nomor 12800100044." },
+          { step: 1, title: "Login ib.bri.co.id", desc: "Pilih menu Pembayaran > BRIVA lalu masukkan nomor BRIVA Anda." },
           { step: 2, title: "Konfirmasi dengan m-Token", desc: "Masukkan password dan m-Token BRI untuk menyelesaikan." },
         ],
         tab3: [
           { step: 1, title: "Gunakan ATM BRI", desc: "Pilih Transaksi Lain > Pembayaran > Lainnya > BRIVA." },
-          { step: 2, title: "Masukkan 12800100044", desc: "Periksa konfirmasi data di layar lalu tekan Ya." },
+          { step: 2, title: "Masukkan Nomor BRIVA", desc: "Periksa konfirmasi data di layar lalu tekan Ya." },
         ],
       },
     },
@@ -169,7 +170,7 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
     id: "QRIS",
     name: "QRIS Instant & E-Wallet",
     bankCode: "QRIS",
-    accountNumber: "NMD-QRIS-982104",
+    accountNumber: "",
     accountName: "Nusabook Merchant QRIS",
     badge: "Scan & Konfirmasi Instan",
     type: "QRIS",
@@ -182,7 +183,7 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
       steps: {
         tab1: [
           { step: 1, title: "Buka GoPay atau OVO", desc: "Buka aplikasi Gojek/GoPay atau OVO pada smartphone Anda." },
-          { step: 2, title: "Ketuk Tombol Bayar / Scan", desc: "Arahkan kamera ke QR Code QRIS di layar atau unggah screenshot." },
+          { step: 2, title: "Ketuk Tombol Bayar / Scan", desc: "Arahkan kamera ke QR Code QRIS di layar atau unggah dari galeri." },
           { step: 3, title: "Periksa Nominal & Konfirmasi", desc: "Pastikan merchant tertulis Nusabook Resmi lalu selesaikan pembayaran." },
         ],
         tab2: [
@@ -211,40 +212,80 @@ export default function PaymentInstructionPage({
   const [activeTab, setActiveTab] = useState<string>("tab1");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
-  const [checkLabel, setCheckLabel] = useState<string>("Cek Status Pembayaran");
+  const [checkLabel, setCheckLabel] = useState<string>("Saya Sudah Bayar / Cek Status");
   const [isChangeMethodOpen, setIsChangeMethodOpen] = useState<boolean>(false);
-  const [selectedMethodId, setSelectedMethodId] = useState<string>("BCA_VA");
+  const [selectedMethodId, setSelectedMethodId] = useState<string>("QRIS");
+  const [paymentStatus, setPaymentStatus] = useState<string>("UNPAID");
 
   // Dynamic booking state
-  const [totalAmount, setTotalAmount] = useState<number>(500000);
-  const [tripTitle, setTripTitle] = useState<string>("Paket Wisata");
+  const [totalAmount, setTotalAmount] = useState<number>(0);
+  const [customerName, setCustomerName] = useState<string>("Memuat...");
+  const [tripTitle, setTripTitle] = useState<string>("Memuat detail pesanan...");
+  const [tripThumbnailUrl, setTripThumbnailUrl] = useState<string>("/images/trips/bromo-sunrise.jpg");
+  const [departureDateText, setDepartureDateText] = useState<string>("-");
+  const [meetingPoint, setMeetingPoint] = useState<string>("-");
   const [agentBusinessName, setAgentBusinessName] = useState<string>("Mitra Travel Nusabook");
-  const [agentBankName, setAgentBankName] = useState<string>("BCA");
-  const [agentBankAccountNumber, setAgentBankAccountNumber] = useState<string>("8820192831");
-  const [agentBankAccountName, setAgentBankAccountName] = useState<string>("Budi Santoso");
+  const [agentBankName, setAgentBankName] = useState<string>("QRIS");
+  const [agentBankAccountNumber, setAgentBankAccountNumber] = useState<string>("");
+  const [agentBankAccountName, setAgentBankAccountName] = useState<string>("Nusabook Escrow");
+  const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
+  const [isDownloadingQris, setIsDownloadingQris] = useState<boolean>(false);
+  const [isCancelling, setIsCancelling] = useState<boolean>(false);
+  const [isBookingLoading, setIsBookingLoading] = useState<boolean>(true);
   const [passengersList, setPassengersList] = useState<Array<{ full_name: string; id_card_number?: string | null }>>([]);
   const [paxCount, setPaxCount] = useState<number>(1);
   const [paymentExpiredAt, setPaymentExpiredAt] = useState<string | null>(null);
 
-  // Real-time countdown
+  // Real-time countdown & booking access token
   const initialSeconds = 20 * 60;
   const [totalSeconds, setTotalSeconds] = useState<number>(initialSeconds);
+  const [bookingToken, setBookingToken] = useState<string>("");
+
+  const getTokenQuery = (tok?: string) => {
+    const activeToken =
+      tok ||
+      bookingToken ||
+      (typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("token") || ""
+        : "");
+    return activeToken ? `?token=${encodeURIComponent(activeToken)}` : "";
+  };
 
   useEffect(() => {
     let isMounted = true;
+    const urlToken =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("token") || ""
+        : "";
+    if (urlToken) setBookingToken(urlToken);
+
+    const buildEticketHref = () =>
+      `/bookings/${bookingCode}${urlToken ? `?token=${encodeURIComponent(urlToken)}` : ""}`;
+
     async function loadBooking() {
       try {
         const supabase = createClient();
-        const { data: bData } = await supabase
-          .from("bookings")
-          .select("*, travel_agents(*), trip_schedules(*, tour_packages(*)), booking_passengers(*)")
+        const { data: bData } = await (supabase.from("bookings") as any)
+          .select("*, travel_agents(*), trip_schedules(*, tour_packages(*)), booking_passengers(*), payments(*)")
           .eq("booking_code", bookingCode)
           .maybeSingle();
 
         if (bData && isMounted) {
           if (bData.payment_status === "PAID") {
-            router.push(`/bookings/${bookingCode}`);
+            router.push(buildEticketHref());
             return;
+          }
+          if (bData.payment_status) {
+            setPaymentStatus(bData.payment_status);
+          }
+
+          if (bData.customer_name) setCustomerName(bData.customer_name);
+          const payRow = Array.isArray(bData.payments) ? bData.payments[0] : bData.payments;
+          if (payRow?.qris_url) setQrCodeUrl(payRow.qris_url);
+          if (bData.payment_method) {
+            const pm = String(bData.payment_method).toUpperCase();
+            if (pm.includes("QRIS")) setSelectedMethodId("QRIS");
+            else if (PAYMENT_OPTIONS.some((opt) => opt.id === pm)) setSelectedMethodId(pm);
           }
 
           if (bData.total_amount) {
@@ -260,11 +301,36 @@ export default function PaymentInstructionPage({
               Math.floor((new Date(bData.payment_expired_at).getTime() - Date.now()) / 1000)
             );
             setTotalSeconds(remaining);
+            if (remaining === 0 && bData.payment_status === "UNPAID") {
+              fetch(`/api/bookings/${bookingCode}`, { cache: "no-store" }).catch(() => null);
+              setPaymentStatus("EXPIRED");
+            }
           }
 
           const pkg = (bData as any).trip_schedules?.tour_packages;
           if (pkg?.title) {
             setTripTitle(pkg.title);
+          }
+          if (pkg?.thumbnail_url && !String(pkg.thumbnail_url).includes("unsplash.com")) {
+            setTripThumbnailUrl(pkg.thumbnail_url);
+          }
+          if (pkg?.meeting_point) {
+            setMeetingPoint(pkg.meeting_point);
+          }
+          const depDate = (bData as any).trip_schedules?.departure_date;
+          if (depDate) {
+            try {
+              setDepartureDateText(
+                new Date(depDate).toLocaleDateString("id-ID", {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })
+              );
+            } catch {
+              setDepartureDateText(String(depDate));
+            }
           }
 
           const agent = (bData as any).travel_agents;
@@ -278,6 +344,7 @@ export default function PaymentInstructionPage({
           if (bData.booking_passengers && Array.isArray(bData.booking_passengers)) {
             setPassengersList(bData.booking_passengers);
           }
+          setIsBookingLoading(false);
           return;
         }
       } catch {
@@ -285,20 +352,65 @@ export default function PaymentInstructionPage({
       }
 
       if (isMounted) {
+        const tokenParam = urlToken ? `?token=${encodeURIComponent(urlToken)}` : "";
         try {
-          const res = await fetch(`/api/bookings/${bookingCode}`);
+          const res = await fetch(`/api/bookings/${bookingCode}${tokenParam}`, {
+            cache: "no-store",
+          });
           if (res.ok) {
             const json = await res.json();
             const b = json.booking;
             if (b) {
               if (b.payment_status === "PAID") {
-                router.push(`/bookings/${bookingCode}`);
+                router.push(buildEticketHref());
                 return;
+              }
+              if (b.payment_status) setPaymentStatus(b.payment_status);
+              if (b.customer_name) setCustomerName(b.customer_name);
+              if (b.payment_method) {
+                const pm = String(b.payment_method).toUpperCase();
+                if (pm.includes("QRIS")) setSelectedMethodId("QRIS");
+                else if (PAYMENT_OPTIONS.some((opt) => opt.id === pm)) setSelectedMethodId(pm);
               }
               if (b.total_amount) setTotalAmount(Number(b.total_amount));
               if (b.total_pax) setPaxCount(Number(b.total_pax));
               if (b.tripTitle) setTripTitle(b.tripTitle);
+              if (b.qrCodeUrl) setQrCodeUrl(b.qrCodeUrl);
               if (b.virtualAccountNumber) setAgentBankAccountNumber(b.virtualAccountNumber);
+              if (b.trip_schedules?.tour_packages?.title) {
+                setTripTitle(b.trip_schedules.tour_packages.title);
+              }
+              if (b.trip_schedules?.tour_packages?.meeting_point) {
+                setMeetingPoint(b.trip_schedules.tour_packages.meeting_point);
+              }
+              if (b.trip_schedules?.departure_date) {
+                try {
+                  setDepartureDateText(
+                    new Date(b.trip_schedules.departure_date).toLocaleDateString("id-ID", {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  );
+                } catch {
+                  setDepartureDateText(String(b.trip_schedules.departure_date));
+                }
+              }
+              if (b.travel_agents) {
+                if (b.travel_agents.business_name) setAgentBusinessName(b.travel_agents.business_name);
+                if (b.travel_agents.bank_name) setAgentBankName(b.travel_agents.bank_name);
+                if (b.travel_agents.bank_account_number) setAgentBankAccountNumber(b.travel_agents.bank_account_number);
+                if (b.travel_agents.bank_account_name) setAgentBankAccountName(b.travel_agents.bank_account_name);
+              }
+              if (b.payment_expired_at) {
+                setPaymentExpiredAt(b.payment_expired_at);
+                const remaining = Math.max(
+                  0,
+                  Math.floor((new Date(b.payment_expired_at).getTime() - Date.now()) / 1000)
+                );
+                setTotalSeconds(remaining);
+              }
               if (b.passengers && Array.isArray(b.passengers)) {
                 setPassengersList(b.passengers);
               }
@@ -306,6 +418,8 @@ export default function PaymentInstructionPage({
           }
         } catch {
           // Fallback retained
+        } finally {
+          if (isMounted) setIsBookingLoading(false);
         }
       }
     }
@@ -315,6 +429,20 @@ export default function PaymentInstructionPage({
     // Auto-polling verifikasi mutasi bank / QRIS setiap 4 detik
     const pollInterval = setInterval(async () => {
       if (!isMounted) return;
+      const handleResolvedStatus = (st?: string | null) => {
+        if (!st || !isMounted) return;
+        if (st === "PAID") {
+          clearInterval(pollInterval);
+          router.push(buildEticketHref());
+          return;
+        }
+        if (st === "EXPIRED" || st === "CANCELLED" || st === "PAID_AFTER_EXPIRED") {
+          setPaymentStatus(st);
+          setTotalSeconds(0);
+          clearInterval(pollInterval);
+        }
+      };
+
       try {
         const supabase = createClient();
         const { data: checkData } = await supabase
@@ -323,24 +451,25 @@ export default function PaymentInstructionPage({
           .eq("booking_code", bookingCode)
           .maybeSingle();
 
-        if (checkData && checkData.payment_status === "PAID" && isMounted) {
-          clearInterval(pollInterval);
-          router.push(`/bookings/${bookingCode}`);
+        if (checkData?.payment_status) {
+          handleResolvedStatus(checkData.payment_status);
+          return;
         }
       } catch {
         // Fallback polling via API lokal
-        try {
-          const res = await fetch(`/api/bookings/${bookingCode}`);
-          if (res.ok) {
-            const json = await res.json();
-            if (json.booking && json.booking.payment_status === "PAID" && isMounted) {
-              clearInterval(pollInterval);
-              router.push(`/bookings/${bookingCode}`);
-            }
-          }
-        } catch {
-          // silent fallback
+      }
+
+      try {
+        const tokenParam = urlToken ? `?token=${encodeURIComponent(urlToken)}` : "";
+        const res = await fetch(`/api/bookings/${bookingCode}${tokenParam}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const json = await res.json();
+          handleResolvedStatus(json?.booking?.payment_status);
         }
+      } catch {
+        // silent fallback
       }
     }, 4000);
 
@@ -363,6 +492,22 @@ export default function PaymentInstructionPage({
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (totalSeconds === 0 && paymentStatus === "UNPAID") {
+      fetch(`/api/bookings/${bookingCode}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          const st = json?.booking?.payment_status;
+          if (st === "EXPIRED" || st === "PAID_AFTER_EXPIRED" || st === "CANCELLED") {
+            setPaymentStatus(st);
+          } else if (st === "PAID") {
+            router.push(`/bookings/${bookingCode}`);
+          }
+        })
+        .catch(() => null);
+    }
+  }, [totalSeconds, paymentStatus, bookingCode, router]);
+
   const showToast = (message: string) => {
     setToastMessage(message);
     setTimeout(() => {
@@ -373,6 +518,34 @@ export default function PaymentInstructionPage({
   const copyToClipboard = (text: string, message: string) => {
     navigator.clipboard.writeText(text);
     showToast(message);
+  };
+
+  const handleDownloadQris = async () => {
+    setIsDownloadingQris(true);
+    const tokenPart = bookingToken ? `&token=${encodeURIComponent(bookingToken)}` : "";
+    const proxyUrl = `/api/qris/image?bookingCode=${encodeURIComponent(bookingCode)}&download=1${tokenPart}`;
+    try {
+      const response = await fetch(proxyUrl, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("Gagal mengunduh QRIS");
+      }
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = `QRIS-${bookingCode}.png`;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+      showToast("Gambar QRIS tersimpan! Scan dari Galeri di e-wallet atau m-banking.");
+    } catch {
+      window.open(proxyUrl, "_blank", "noopener,noreferrer");
+      showToast("Gambar QRIS dibuka di tab baru. Tekan lama gambar untuk simpan ke Galeri.");
+    } finally {
+      setIsDownloadingQris(false);
+    }
   };
 
   const formatClock = (seconds: number) => {
@@ -386,10 +559,11 @@ export default function PaymentInstructionPage({
 
   const triggerCheckPayment = async () => {
     setIsChecking(true);
-    setCheckLabel("Menghubungkan ke Bank...");
+    setCheckLabel("Memeriksa Status...");
 
     try {
-      // 1. Check if already confirmed in database
+      let currentStatus = "";
+
       try {
         const supabase = createClient();
         const { data: latestBooking } = await supabase
@@ -398,74 +572,68 @@ export default function PaymentInstructionPage({
           .eq("booking_code", bookingCode)
           .maybeSingle();
 
-        if (latestBooking && latestBooking.payment_status === "PAID") {
-          setCheckLabel("Pembayaran Terverifikasi!");
-          showToast("Pembayaran berhasil diverifikasi!");
-          setTimeout(() => {
-            router.push(`/bookings/${bookingCode}`);
-          }, 1000);
-          return;
+        if (latestBooking?.payment_status) {
+          currentStatus = latestBooking.payment_status;
         }
       } catch {
-        // Fallback to local API
+        // Fallback to booking status API
       }
 
-      // 2. Mark as paid via PATCH
-      await fetch(`/api/bookings/${bookingCode}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "PAID" }),
-      });
-
-      // 3. Trigger simulation webhook for dev/testing
-      try {
-        await fetch("/api/webhooks/payment", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            bookingCode,
-            status: "PAID",
-            transactionId: `TRX-${Date.now()}`,
-            signature: "SIMULATED_TEST_SIGNATURE",
-          }),
+      if (!currentStatus) {
+        const res = await fetch(`/api/bookings/${bookingCode}${getTokenQuery()}`, {
+          cache: "no-store",
         });
-      } catch {
-        // Webhook optional in dev
+        if (res.ok) {
+          const data = await res.json();
+          currentStatus = data?.booking?.payment_status || "";
+        }
       }
 
-      setCheckLabel("Pembayaran Terverifikasi!");
-      showToast("Pembayaran berhasil diverifikasi!");
-      setTimeout(() => {
-        router.push(`/bookings/${bookingCode}`);
-      }, 1000);
-    } catch {
+      if (currentStatus === "PAID") {
+        setCheckLabel("Pembayaran Terverifikasi!");
+        showToast("Pembayaran berhasil diverifikasi!");
+        setTimeout(() => {
+          router.push(`/bookings/${bookingCode}${getTokenQuery()}`);
+        }, 1000);
+        return;
+      }
+
+      if (currentStatus === "PAID_AFTER_EXPIRED") {
+        setPaymentStatus("PAID_AFTER_EXPIRED");
+        setTotalSeconds(0);
+        setCheckLabel("Pembayaran Terlambat Tercatat");
+        showToast("Pembayaran masuk setelah batas waktu habis. Tim Admin sedang meninjau refund/reschedule.");
+        return;
+      }
+
+      if (currentStatus === "EXPIRED" || currentStatus === "CANCELLED") {
+        setPaymentStatus(currentStatus);
+        setTotalSeconds(0);
+        setCheckLabel("Waktu Pembayaran Habis");
+        showToast("Masa berlaku pembayaran telah berakhir. Silakan buat pesanan baru.");
+        return;
+      }
+
       setCheckLabel("Belum Ada Mutasi Masuk");
-      showToast("Gagal memverifikasi status pembayaran.");
+      showToast("Pembayaran belum masuk. Pastikan transfer atau scan QRIS sudah berhasil.");
+      setTimeout(() => setCheckLabel("Cek Status Pembayaran"), 3000);
+    } catch {
+      setCheckLabel("Gagal Memeriksa Status");
+      showToast("Gagal memeriksa status pembayaran. Silakan coba lagi.");
       setTimeout(() => setCheckLabel("Cek Status Pembayaran"), 3000);
     } finally {
       setIsChecking(false);
     }
   };
 
-  
   const currentMethod = PAYMENT_OPTIONS.find((m) => m.id === selectedMethodId) || PAYMENT_OPTIONS[0];
 
   const handleApplyMethod = async (newMethodId: string) => {
     const targetMethod = PAYMENT_OPTIONS.find((m) => m.id === newMethodId);
     if (!targetMethod) return;
 
-    setSelectedMethodId(targetMethod.id);
-    setActiveTab("tab1");
-    setAgentBankName(targetMethod.bankCode);
-    setAgentBankAccountNumber(targetMethod.accountNumber);
-    setAgentBankAccountName(targetMethod.accountName);
-    setIsChangeMethodOpen(false);
-
-    showToast(`Metode pembayaran berhasil diubah ke ${targetMethod.name}`);
-
-    // Sync to backend API
     try {
-      await fetch(`/api/bookings/${bookingCode}`, {
+      const res = await fetch(`/api/bookings/${bookingCode}${getTokenQuery()}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -473,25 +641,37 @@ export default function PaymentInstructionPage({
           bank_name: targetMethod.bankCode,
         }),
       });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(json?.error || "Gagal memperbarui metode pembayaran pada gateway.");
+        return;
+      }
+
+      setSelectedMethodId(targetMethod.id);
+      setActiveTab("tab1");
+      setAgentBankName(targetMethod.bankCode);
+      setAgentBankAccountNumber(
+        json?.invoice?.virtualAccountNumber || json?.invoice?.invoiceId || ""
+      );
+      setAgentBankAccountName(targetMethod.accountName);
+      if (json?.invoice?.qrCodeUrl) {
+        setQrCodeUrl(json.invoice.qrCodeUrl);
+      }
+      setIsChangeMethodOpen(false);
+      showToast(`Metode pembayaran berhasil diubah ke ${targetMethod.name}`);
     } catch {
-      // Offline fallback
+      showToast("Gagal menghubungi server untuk memperbarui metode pembayaran.");
     }
   };
 
-  const cleanVaNumber = (agentBankAccountNumber || currentMethod.accountNumber).replace(/\D/g, "");
-
   return (
-    <div className="bg-background font-body-regular text-on-surface antialiased min-h-screen flex flex-col">
+    <div className="bg-background font-body-regular text-on-surface antialiased min-h-screen flex flex-col overflow-x-hidden">
       {/* HEADER */}
       <header className="fixed top-0 w-full z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
         <div className="h-16 max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between">
           <div className="flex items-center gap-space-md">
             <Link className="flex items-center gap-space-sm" href="/">
-              <img
-                alt="Nusabook Brand Logo"
-                className="h-8 w-auto object-contain"
-                src="https://lh3.googleusercontent.com/aida/AEtjO1U3Dc9ujBNuM7mgSPnQReIZqJpbXFrgBa8_v7KkLAxGoGg-NCEjy4Aw-pYXp9CiKsNHmqpLEMF2TzdVBIjehkrvhOp1eK3eYIfA64704YK0SOXTQb6gBESs7Xo_FJmMnJpYGla99v_5KwfnRrPX3mOY81yQP8OnvPcRn6zitzBMcBKr14d077mBMYP9cT2gZ37ppBCN_acPq-kd6A4kNOGLXs6_FK5SnaikbZm8kopURdxI0y2YnoftJw"
-              />
+              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
               <span className="font-headline-sm text-headline-sm text-primary tracking-tight font-bold">
                 Nusabook
               </span>
@@ -523,19 +703,22 @@ export default function PaymentInstructionPage({
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
               </button>
             </div>
-            <div className="flex items-center gap-space-sm pl-space-xs">
-              <img
-                alt="Profile"
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-surface-container-high"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuA9zORNB2FPjTW_H98NevCLhXNTN4IUGGfqvD1zb38cqGydAcZU48wcSbV80amSRL8i_DH5E_ANNVnRQ5hVC780G4txUSnM5zYnxX59hHqUPbG3q8hLDgzB6qU6VW4G70E7kwTaZw6RRGkbhYqovfRas5W09tau4zjA7iNaXZYFS4CyUgS1b3lrz0k4sEZJJs6OHpCHs4aMJEIYyIb_CIvpLbu2PnKxrjhPx8uzaQ5vlH1GX4IaRks"
-              />
+            <Link
+              href="/account"
+              className="flex items-center gap-space-sm pl-space-xs hover:opacity-90 transition-opacity"
+            >
+              <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
+                {customerName.charAt(0).toUpperCase()}
+              </div>
               <div className="hidden md:flex flex-col text-left">
                 <span className="font-body-semibold text-body-semibold text-on-surface leading-tight font-bold">
-                  Bambang Pamungkas
+                  {customerName}
                 </span>
-                <span className="font-caption text-caption text-outline">Pesona Nusantara</span>
+                <span className="font-caption text-caption text-outline truncate max-w-[140px]">
+                  {agentBusinessName}
+                </span>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
       </header>
@@ -609,6 +792,42 @@ export default function PaymentInstructionPage({
               </div>
             </div>
           </div>
+
+          {(paymentStatus === "EXPIRED" || paymentStatus === "PAID_AFTER_EXPIRED" || paymentStatus === "CANCELLED") && (
+            <div
+              className={`rounded-xl p-space-md mb-space-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-space-md ${
+                paymentStatus === "PAID_AFTER_EXPIRED"
+                  ? "bg-amber-50 border-amber-300 text-amber-950"
+                  : "bg-error-container border-error/30 text-on-error-container"
+              }`}
+            >
+              <div className="flex items-start gap-space-sm">
+                <MaterialIcon
+                  name={paymentStatus === "PAID_AFTER_EXPIRED" ? "currency_exchange" : "event_busy"}
+                  className="text-[24px] shrink-0 mt-0.5"
+                />
+                <div>
+                  <h2 className="font-title-sm text-title-sm font-bold">
+                    {paymentStatus === "PAID_AFTER_EXPIRED"
+                      ? "Pembayaran Masuk Setelah Batas Waktu Habis (PAID_AFTER_EXPIRED)"
+                      : "Waktu Pembayaran Habis & Kuota Dilepas"}
+                  </h2>
+                  <p className="font-caption text-caption mt-1">
+                    {paymentStatus === "PAID_AFTER_EXPIRED"
+                      ? "Pembayaran Anda tercatat masuk setelah batas waktu 20 menit berakhir sehingga kursi telah dilepas kembali. Dana Anda aman dan ditandai untuk peninjauan atau refund penuh oleh Admin."
+                      : "Batas waktu pembayaran QRIS telah berakhir dan kuota kursi dilepas otomatis. Jangan lakukan transfer pada tagihan ini; silakan buat reservasi baru."}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/explore"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-on-primary font-caption text-caption font-bold shrink-0"
+              >
+                <span>Cari Jadwal Baru</span>
+                <MaterialIcon name="arrow_forward" className="text-[16px]" />
+              </Link>
+            </div>
+          )}
 
           {/* 2. Header & Banner Status Reservasi + Countdown Timer */}
           <div className="bg-surface-container-lowest rounded-xl p-space-md lg:p-space-lg shadow-sm mb-space-lg">
@@ -708,51 +927,73 @@ export default function PaymentInstructionPage({
                   <div className="bg-surface-container-low p-space-md rounded-xl flex flex-col justify-between">
                     {currentMethod.type === "QRIS" ? (
                       <div className="flex flex-col items-center text-center">
-                        <span className="text-xs font-bold text-outline uppercase tracking-wider block mb-2">
+                        <span className="text-xs font-bold text-outline uppercase tracking-wider block mb-1">
                           Scan Kode QRIS Nasional
+                        </span>
+                        <span className="text-xs font-semibold text-primary mb-2">
+                          Merchant: Nusabook Official ({agentBusinessName})
                         </span>
                         <div className="bg-white p-3 rounded-xl border border-outline-variant/30 shadow-sm flex flex-col items-center">
                           <img
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=MOCK_QRIS_${bookingCode}`}
-                            alt="QRIS Code Pembayaran Nusabook"
-                            className="w-36 h-36 object-contain"
+                            src={`/api/qris/image?bookingCode=${encodeURIComponent(bookingCode)}${bookingToken ? `&token=${encodeURIComponent(bookingToken)}` : ""}`}
+                            onError={(e) => {
+                              if (qrCodeUrl && e.currentTarget.src !== qrCodeUrl) {
+                                e.currentTarget.src = qrCodeUrl;
+                              }
+                            }}
+                            alt={`QRIS Code Pembayaran ${bookingCode}`}
+                            className="w-44 h-44 object-contain"
                           />
                           <span className="text-[11px] font-mono text-outline mt-1 font-bold">
-                            NMD-QRIS-{bookingCode.slice(-4)}
+                            NMID-NSB-{bookingCode.slice(-6)}
                           </span>
                         </div>
                         <span className="text-xs text-on-surface-variant block mt-2">
-                          Mendukung GoPay, OVO, Dana, ShopeePay, &amp; Semua M-Banking
+                          Mendukung GoPay, OVO, Dana, ShopeePay, &amp; Semua M-Banking (Maks. Rp10 Juta)
                         </span>
                         <button
-                          className="mt-3 w-full bg-surface-container hover:bg-surface-container-high text-primary font-semibold text-xs py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors font-bold cursor-pointer"
-                          onClick={() => copyToClipboard(`MOCK_QRIS_${bookingCode}`, "Tautan QRIS berhasil disalin!")}
+                          className="mt-3 w-full min-h-[44px] bg-primary hover:bg-primary/90 text-on-primary font-semibold text-xs py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors font-bold cursor-pointer shadow-xs disabled:opacity-60"
+                          onClick={handleDownloadQris}
+                          disabled={isDownloadingQris}
                           type="button"
                         >
-                          <MaterialIcon name="qr_code_2" className="text-base" />
-                          <span>Salin Data QRIS</span>
+                          <MaterialIcon name="download" className="text-base" />
+                          <span>
+                            {isDownloadingQris
+                              ? "Menyiapkan Gambar..."
+                              : "Simpan / Download Gambar QRIS"}
+                          </span>
                         </button>
+                        <span className="text-[11px] text-outline mt-1.5">
+                          Bayar dari HP yang sama? Simpan gambar lalu upload di menu Scan QRIS e-wallet.
+                        </span>
                       </div>
                     ) : (
                       <>
                         <div>
                           <span className="font-caption text-caption text-outline font-semibold uppercase tracking-wider block font-bold">
-                            Nomor Virtual Account / Rekening ({currentMethod.bankCode})
+                            Nomor Virtual Account / Referensi ({currentMethod.bankCode})
                           </span>
                           <span className="font-headline-md text-2xl font-bold text-on-surface tracking-wider mt-1 block select-all font-mono">
-                            {currentMethod.accountNumber}
+                            {agentBankAccountNumber || currentMethod.accountNumber || "Menunggu nomor VA gateway"}
                           </span>
                           <span className="font-caption text-caption text-on-surface-variant block mt-0.5">
                             Atas Nama: <strong>{currentMethod.accountName}</strong>
                           </span>
                         </div>
                         <button
-                          className="mt-space-md w-full bg-surface-container hover:bg-surface-container-high text-primary font-body-semibold text-body-semibold py-2 px-space-sm rounded-lg flex items-center justify-center gap-space-xs transition-colors font-bold cursor-pointer"
-                          onClick={() => copyToClipboard(currentMethod.accountNumber, "Nomor rekening berhasil disalin!")}
+                          className="mt-space-md w-full bg-surface-container hover:bg-surface-container-high text-primary font-body-semibold text-body-semibold py-2 px-space-sm rounded-lg flex items-center justify-center gap-space-xs transition-colors font-bold cursor-pointer disabled:opacity-50"
+                          disabled={!agentBankAccountNumber}
+                          onClick={() =>
+                            copyToClipboard(
+                              agentBankAccountNumber || "",
+                              "Nomor Virtual Account berhasil disalin!"
+                            )
+                          }
                           type="button"
                         >
                           <MaterialIcon name="copy_all" className="text-[18px]" />
-                          <span>Salin Nomor Rekening</span>
+                          <span>Salin Nomor Virtual Account</span>
                         </button>
                       </>
                     )}
@@ -765,7 +1006,7 @@ export default function PaymentInstructionPage({
                         Total Tagihan Transfer
                       </span>
                       <span className="font-headline-md text-headline-md font-bold text-secondary mt-1 block">
-                        {formatRupiah(totalAmount)}
+                        {isBookingLoading ? "Memuat..." : formatRupiah(totalAmount)}
                       </span>
                       <span className="font-caption text-caption text-[#059669] font-medium block mt-0.5 font-bold">
                         Bebas biaya admin
@@ -799,7 +1040,7 @@ export default function PaymentInstructionPage({
                   <h3 className="font-headline-sm text-headline-sm font-bold text-on-surface">
                     Panduan Langkah Pembayaran
                   </h3>
-                  <span className="font-caption text-caption text-outline">Pilih Saluran BCA</span>
+                  <span className="font-caption text-caption text-outline">Pilih Saluran {currentMethod.bankCode}</span>
                 </div>
 
                 {/* Segmented Tab Navigation */}
@@ -868,7 +1109,9 @@ export default function PaymentInstructionPage({
                   </div>
                   <a
                     className="shrink-0 bg-[#059669] hover:bg-[#047857] text-white px-space-md py-2 rounded-lg font-body-semibold text-body-semibold inline-flex items-center gap-space-xs transition-colors shadow-xs font-bold"
-                    href={`https://wa.me/6281234567890?text=Halo%20Nusabook,%20saya%20butuh%20bantuan%20terkait%20pembayaran%20booking%20${bookingCode}`}
+                    href={buildCsWhatsappUrl(
+                      `Halo Nusabook, saya butuh bantuan terkait pembayaran booking ${bookingCode}.`
+                    )}
                     rel="noopener noreferrer"
                     target="_blank"
                   >
@@ -890,39 +1133,45 @@ export default function PaymentInstructionPage({
                 {/* Package Quick View */}
                 <div className="relative rounded-lg overflow-hidden h-36 mb-space-md">
                   <img
-                    alt="Mount Bromo sunrise caldera"
+                    alt={tripTitle}
                     className="w-full h-full object-cover"
-                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuC2IeB3ZB49LAjMAZgyXaPMIry-vijVBPh8bfprLYzaH3nclNC9-1TCzYTwSAuBQcGynq0ReHdhUCWM5G_GBEyMvmuPkxxvv_CK8d1sIof4-6YrQyuxiFC6HYYDqclXmCKuhCXobknIHvpM37JzjXfF4181uY2RpB2WOz_z1CF3E8__MK6r3uFKXzbS9cFIjHrmFoRy8YSDx1pE4Ggauwf3TN1b3A5Oa8-OwLDpbsbnrz8WBFdigPk"
+                    src={tripThumbnailUrl}
+                    onError={(e) => {
+                      if (!e.currentTarget.dataset.fallbackApplied) {
+                        e.currentTarget.dataset.fallbackApplied = "1";
+                        e.currentTarget.src = "/images/trips/bromo-sunrise.jpg";
+                      }
+                    }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-primary/90 via-primary/30 to-transparent flex flex-col justify-end p-space-sm text-on-primary">
                     <span className="font-micro-badge text-micro-badge uppercase tracking-wider font-bold text-secondary-fixed">
-                      Open Trip
+                      Reservasi Resmi
                     </span>
                     <h4 className="font-body-semibold text-body-semibold font-bold text-on-primary leading-tight">
-                      Bromo Golden Sunrise, Kawah & Pasir Berbisik
+                      {tripTitle}
                     </h4>
                   </div>
                 </div>
 
                 {/* Trip Specifications */}
                 <div className="flex flex-col gap-space-xs text-on-surface-variant pb-space-sm">
-                  <div className="flex items-center justify-between text-body-regular">
-                    <span className="font-caption text-caption text-outline">Operator Mitra:</span>
-                    <span className="font-body-semibold text-body-semibold text-primary inline-flex items-center gap-1 font-bold">
-                      <span>Pesona Nusantara Tour</span>
-                      <MaterialIcon name="verified" className="text-[16px] text-primary" />
+                  <div className="flex items-center justify-between text-body-regular gap-2">
+                    <span className="font-caption text-caption text-outline shrink-0">Operator Mitra:</span>
+                    <span className="font-body-semibold text-body-semibold text-primary inline-flex items-center gap-1 font-bold text-right">
+                      <span>{agentBusinessName}</span>
+                      <MaterialIcon name="verified" className="text-[16px] text-primary shrink-0" />
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-body-regular">
-                    <span className="font-caption text-caption text-outline">Jadwal Keberangkatan:</span>
+                  <div className="flex items-center justify-between text-body-regular gap-2">
+                    <span className="font-caption text-caption text-outline shrink-0">Jadwal Keberangkatan:</span>
                     <span className="font-body-semibold text-body-semibold text-on-surface text-right font-bold">
-                      Min, 18 Okt 2026 (00:00 WIB)
+                      {departureDateText}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-body-regular">
-                    <span className="font-caption text-caption text-outline">Titik Kumpul (Meeting Point):</span>
+                  <div className="flex items-center justify-between text-body-regular gap-2">
+                    <span className="font-caption text-caption text-outline shrink-0">Titik Kumpul:</span>
                     <span className="font-body-semibold text-body-semibold text-on-surface text-right font-bold">
-                      Stasiun KA Malang (Pintu Timur)
+                      {meetingPoint}
                     </span>
                   </div>
                 </div>
@@ -1016,15 +1265,40 @@ export default function PaymentInstructionPage({
 
                   {/* Cancel Button */}
                   <button
-                    className="mt-1 font-caption text-caption text-outline hover:text-error text-center transition-colors cursor-pointer"
-                    onClick={() => {
-                      if (confirm("Apakah Anda yakin ingin membatalkan pesanan ini? Kunci kuota untuk 2 kursi Open Trip Bromo akan segera dilepaskan ke publik.")) {
-                        router.push("/explore");
+                    className="mt-1 font-caption text-caption text-outline hover:text-error text-center transition-colors cursor-pointer disabled:opacity-50"
+                    disabled={isCancelling || paymentStatus !== "UNPAID"}
+                    onClick={async () => {
+                      if (
+                        !confirm(
+                          `Apakah Anda yakin ingin membatalkan pesanan ini? Kunci kuota untuk ${paxCount} kursi ${tripTitle} akan segera dilepaskan ke publik.`
+                        )
+                      ) {
+                        return;
+                      }
+                      setIsCancelling(true);
+                      try {
+                        const res = await fetch(
+                          `/api/bookings/${bookingCode}/cancel${getTokenQuery()}`,
+                          { method: "POST" }
+                        );
+                        const json = await res.json().catch(() => null);
+                        if (!res.ok) {
+                          showToast(json?.error || "Gagal membatalkan pesanan.");
+                          return;
+                        }
+                        setPaymentStatus("CANCELLED");
+                        setTotalSeconds(0);
+                        showToast("Pesanan dibatalkan dan kuota kursi dilepaskan kembali.");
+                        setTimeout(() => router.push("/explore"), 1200);
+                      } catch {
+                        showToast("Gagal menghubungi server untuk membatalkan pesanan.");
+                      } finally {
+                        setIsCancelling(false);
                       }
                     }}
                     type="button"
                   >
-                    Batalkan Pesanan & Lepas Kunci Kursi
+                    {isCancelling ? "Membatalkan Pesanan..." : "Batalkan Pesanan & Lepas Kunci Kursi"}
                   </button>
                 </div>
               </div>
@@ -1036,19 +1310,21 @@ export default function PaymentInstructionPage({
       <footer className="w-full bg-surface-container-low py-space-xl border-t border-slate-200">
         <div className="max-w-7xl mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-space-md text-on-surface-variant">
           <div className="flex items-center gap-space-sm">
-            <img
-              alt="Nusabook Brand Logo"
-              className="h-6 w-auto object-contain"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1U3Dc9ujBNuM7mgSPnQReIZqJpbXFrgBa8_v7KkLAxGoGg-NCEjy4Aw-pYXp9CiKsNHmqpLEMF2TzdVBIjehkrvhOp1eK3eYIfA64704YK0SOXTQb6gBESs7Xo_FJmMnJpYGla99v_5KwfnRrPX3mOY81yQP8OnvPcRn6zitzBMcBKr14d077mBMYP9cT2gZ37ppBCN_acPq-kd6A4kNOGLXs6_FK5SnaikbZm8kopURdxI0y2YnoftJw"
-            />
+            <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
             <span className="font-body-semibold text-body-semibold text-primary font-bold">
               Nusabook UMKM Pariwisata
             </span>
             <span className="font-caption text-caption text-outline">Program P2MW 2026</span>
           </div>
-          <div className="flex gap-space-lg font-caption text-caption">
+          <div className="flex flex-wrap items-center justify-center gap-space-lg font-caption text-caption">
             <Link className="hover:text-on-surface transition-colors" href="/explore">
               Jelajah Paket Wisata
+            </Link>
+            <Link className="hover:text-on-surface transition-colors" href="/syarat-ketentuan">
+              Syarat &amp; Ketentuan
+            </Link>
+            <Link className="hover:text-on-surface transition-colors" href="/kebijakan-refund">
+              Kebijakan Refund
             </Link>
           </div>
           <div className="font-caption text-caption text-outline">© 2026 Nusabook Indonesia. Hak Cipta Dilindungi.</div>
@@ -1087,15 +1363,20 @@ export default function PaymentInstructionPage({
 
             <div className="flex flex-col gap-2.5 max-h-80 overflow-y-auto pr-1">
               {PAYMENT_OPTIONS.map((opt) => {
-                const isSelected = (selectedMethodId || "BCA_VA") === opt.id;
+                const isSelected = (selectedMethodId || "BCAVA") === opt.id;
+                const isOverQrisLimit = opt.type === "QRIS" && totalAmount > 10_000_000;
                 return (
                   <div
                     key={opt.id}
-                    onClick={() => setSelectedMethodId(opt.id)}
-                    className={`flex items-start justify-between p-3.5 rounded-xl cursor-pointer transition-all border ${
-                      isSelected
-                        ? "bg-primary/5 border-primary ring-2 ring-primary/20 shadow-sm"
-                        : "bg-surface-container-low border-outline-variant/30 hover:border-outline-variant"
+                    onClick={() => {
+                      if (!isOverQrisLimit) setSelectedMethodId(opt.id);
+                    }}
+                    className={`flex items-start justify-between p-3.5 rounded-xl transition-all border ${
+                      isOverQrisLimit
+                        ? "bg-surface-container-low border-amber-200 opacity-60 cursor-not-allowed"
+                        : isSelected
+                          ? "bg-primary/5 border-primary ring-2 ring-primary/20 shadow-sm cursor-pointer"
+                          : "bg-surface-container-low border-outline-variant/30 hover:border-outline-variant cursor-pointer"
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -1105,14 +1386,22 @@ export default function PaymentInstructionPage({
                         {isSelected && <span className="w-2 h-2 rounded-full bg-white" />}
                       </div>
                       <div className="flex flex-col">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-sm text-on-surface">{opt.name}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                            {opt.badge}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              isOverQrisLimit
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {isOverQrisLimit ? "Batas Maks. Rp 10 Juta" : opt.badge}
                           </span>
                         </div>
                         <span className="text-xs text-on-surface-variant mt-0.5">
-                          {opt.instructions.tabs.map((t) => t.label).join(" • ")}
+                          {isOverQrisLimit
+                            ? "Nominal melebihi batas regulasi QRIS Bank Indonesia. Gunakan Virtual Account Bank."
+                            : opt.instructions.tabs.map((t) => t.label).join(" • ")}
                         </span>
                       </div>
                     </div>

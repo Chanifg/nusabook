@@ -43,42 +43,52 @@ export default async function DashboardPage() {
     .maybeSingle();
 
   const agentId = agent?.id;
-  const businessName = agent?.business_name || "Pesona Merapi Tour & Travel";
-  const agentSlug = agent?.slug || "pesona-merapi";
-  const userName = profile?.full_name || user.email?.split("@")[0] || "Bambang Pamungkas";
+  const businessName = agent?.business_name || "Mitra Tour & Travel";
+  const agentSlug = agent?.slug || "";
+  const userName = profile?.full_name || user.email?.split("@")[0] || "Pengelola Agen";
 
   // 3. Query PAID Bookings for Financial Metrics
   let paidBookingsData: Array<
     Pick<Booking, "total_amount" | "platform_fee" | "agent_payout_amount" | "total_pax">
   > = [];
   let recentBookings: BookingWithSchedule[] = [];
+  let transferredPayoutTotal = 0;
 
   if (agentId) {
-    const { data: metricsRes } = await supabase
-      .from("bookings")
-      .select("total_amount, platform_fee, agent_payout_amount, total_pax")
-      .eq("agent_id", agentId)
-      .eq("payment_status", "PAID");
+    const [{ data: metricsRes }, { data: recentRes }, { data: payoutRes }] = await Promise.all([
+      supabase
+        .from("bookings")
+        .select("total_amount, platform_fee, agent_payout_amount, total_pax")
+        .eq("agent_id", agentId)
+        .eq("payment_status", "PAID"),
+      supabase
+        .from("bookings")
+        .select("*, schedule:trip_schedules(departure_date, tour_package:tour_packages(title))")
+        .eq("agent_id", agentId)
+        .order("created_at", { ascending: false })
+        .limit(6),
+      supabase
+        .from("agent_payouts")
+        .select("net_transferred")
+        .eq("agent_id", agentId)
+        .eq("status", "TRANSFERRED"),
+    ]);
 
     paidBookingsData = metricsRes || [];
-
-    const { data: recentRes } = await supabase
-      .from("bookings")
-      .select("*, schedule:trip_schedules(departure_date, tour_package:tour_packages(title))")
-      .eq("agent_id", agentId)
-      .order("created_at", { ascending: false })
-      .limit(6);
-
     recentBookings = (recentRes as unknown as BookingWithSchedule[]) || [];
+    transferredPayoutTotal = (payoutRes || []).reduce(
+      (sum: number, p: any) => sum + Number(p.net_transferred || 0),
+      0
+    );
   }
 
   // 4. Fetch packages and upcoming schedules
   let packages: TourPackageSummary[] = [];
   if (agentId) {
-    const { data: packagesRes } = await supabase
-      .from("tour_packages")
+    const { data: packagesRes } = await (supabase.from("tour_packages") as any)
       .select("id, title, slug, category, destination_city, is_published, created_at")
       .eq("agent_id", agentId)
+      .is("deleted_at", null)
       .order("created_at", { ascending: false });
 
     packages = packagesRes || [];
@@ -89,12 +99,12 @@ export default async function DashboardPage() {
   let upcomingSchedules: TripScheduleWithPackage[] = [];
 
   if (packageIds.length > 0) {
-    const { data: schedulesRes } = await supabase
-      .from("trip_schedules")
+    const { data: schedulesRes } = await (supabase.from("trip_schedules") as any)
       .select(
         "id, package_id, departure_date, return_date, total_quota, reserved_quota, booked_quota, price_per_pax, status, version, created_at, updated_at, tour_package:tour_packages(title)"
       )
       .in("package_id", packageIds)
+      .is("deleted_at", null)
       .gte("departure_date", today)
       .order("departure_date", { ascending: true })
       .limit(5);
@@ -115,23 +125,25 @@ export default async function DashboardPage() {
     0
   );
 
-  const displayKursiTerjual = kursiTerjual > 0 ? kursiTerjual : 384;
-  const displayEscrow = pendapatanBersih > 0 ? pendapatanBersih : 148500000;
-  const displaySiapCair = Math.round(displayEscrow * 0.22);
-  const displayReserved = totalReservedSeats > 0 ? totalReservedSeats : 8;
+  const displayKursiTerjual = kursiTerjual;
+  const displaySiapCair = Math.min(pendapatanBersih, transferredPayoutTotal);
+  const displayEscrow = Math.max(0, pendapatanBersih - displaySiapCair);
+  const displayReserved = totalReservedSeats;
+  const escrowPct = pendapatanBersih > 0 ? Math.round((displayEscrow / pendapatanBersih) * 100) : 100;
+  const transferredPct = Math.max(0, 100 - escrowPct);
 
   // Format month and day helper
   const formatDepartureDate = (dateStr?: string) => {
-    if (!dateStr) return { month: "OKT", day: "18" };
+    if (!dateStr) return { month: "-", day: "--" };
     try {
       const d = new Date(dateStr);
       const months = ["JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES"];
       return {
-        month: months[d.getMonth()] || "OKT",
+        month: months[d.getMonth()] || "-",
         day: String(d.getDate()).padStart(2, "0"),
       };
     } catch {
-      return { month: "OKT", day: "18" };
+      return { month: "-", day: "--" };
     }
   };
 
@@ -153,7 +165,7 @@ export default async function DashboardPage() {
           <p className="font-body-regular text-body-regular text-on-surface-variant max-w-3xl leading-relaxed">
             Pemberitahuan Sistem:{" "}
             <span className="font-body-semibold text-body-semibold text-primary">
-              {upcomingSchedules.length > 0 ? `${upcomingSchedules.length} slot keberangkatan aktif` : "3 slot keberangkatan akhir pekan ini terisi 92%"}
+              {upcomingSchedules.length > 0 ? `${upcomingSchedules.length} slot keberangkatan aktif` : "belum ada jadwal keberangkatan mendatang"}
             </span>
             . Mesin{" "}
             <span className="font-body-semibold text-body-semibold text-on-surface">Pessimistic Lock</span>{" "}
@@ -164,8 +176,10 @@ export default async function DashboardPage() {
 
         {/* Quick Actions Toolbar */}
         <div className="flex items-center gap-space-sm flex-wrap z-10 shrink-0">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a
             href="/api/financials/export"
+            download="rekap-keuangan-nusabook.csv"
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-body-semibold text-body-semibold transition-all shadow-sm"
             title="Unduh Rekap Finansial dan Buku Kas dalam format CSV atau Excel"
           >
@@ -238,7 +252,7 @@ export default async function DashboardPage() {
               </span>
               <div className="mt-1">
                 <span className="font-headline-sm text-headline-sm font-bold text-on-surface tracking-tight">
-                  {omzetKotor > 0 ? formatRupiah(omzetKotor) : formatRupiah(152445000)}
+                  {formatRupiah(omzetKotor)}
                 </span>
               </div>
             </div>
@@ -268,7 +282,7 @@ export default async function DashboardPage() {
               </span>
               <div className="mt-1">
                 <span className="font-headline-sm text-headline-sm font-bold text-error tracking-tight">
-                  {platformFeeTotal > 0 ? formatRupiah(platformFeeTotal) : formatRupiah(3048900)}
+                  {formatRupiah(platformFeeTotal)}
                 </span>
               </div>
             </div>
@@ -298,7 +312,7 @@ export default async function DashboardPage() {
               </span>
               <div className="mt-1">
                 <span className="font-headline-sm text-headline-sm font-bold text-primary tracking-tight">
-                  {pendapatanBersih > 0 ? formatRupiah(pendapatanBersih) : formatRupiah(149396100)}
+                  {formatRupiah(pendapatanBersih)}
                 </span>
               </div>
             </div>
@@ -382,7 +396,7 @@ export default async function DashboardPage() {
             </div>
             <div className="mt-2">
               <span className="font-headline-sm text-xl font-bold text-on-surface">
-                {formatRupiah(Math.round((omzetKotor > 0 ? omzetKotor : 152445000) * 0.45))}
+                {formatRupiah(Math.round(omzetKotor * 0.45))}
               </span>
               <p className="text-[11px] text-on-surface-variant mt-0.5">
                 45% terdistribusi ke sewa Jeep 4x4, boat lokal &amp; BBM
@@ -397,7 +411,7 @@ export default async function DashboardPage() {
             </div>
             <div className="mt-2">
               <span className="font-headline-sm text-xl font-bold text-emerald-700">
-                {formatRupiah(Math.round((omzetKotor > 0 ? omzetKotor : 152445000) * 0.35))}
+                {formatRupiah(Math.round(omzetKotor * 0.35))}
               </span>
               <p className="text-[11px] text-on-surface-variant mt-0.5">
                 35% honor pemandu HPI &amp; retribusi kas daerah
@@ -412,7 +426,7 @@ export default async function DashboardPage() {
             </div>
             <div className="mt-2">
               <span className="font-headline-sm text-xl font-bold text-secondary">
-                {formatRupiah(Math.round((omzetKotor > 0 ? omzetKotor : 152445000) * 0.18))}
+                {formatRupiah(Math.round(omzetKotor * 0.18))}
               </span>
               <p className="text-[11px] text-on-surface-variant mt-0.5">
                 18% konsumsi makanan khas &amp; akomodasi warga
@@ -841,12 +855,12 @@ export default async function DashboardPage() {
               <div className="flex justify-between items-baseline">
                 <span className="font-caption text-caption text-on-surface-variant">Total Omzet Berjalan:</span>
                 <span className="font-body-semibold text-body-semibold text-on-surface">
-                  {formatRupiah(displayEscrow + displaySiapCair)}
+                  {formatRupiah(pendapatanBersih)}
                 </span>
               </div>
               <div className="w-full bg-surface-container rounded-full h-3 overflow-hidden flex">
-                <div className="bg-primary h-3" style={{ width: "82%" }} title="Dalam Escrow: 82%" />
-                <div className="bg-secondary-container h-3" style={{ width: "18%" }} title="Sudah Dicairkan: 18%" />
+                <div className="bg-primary h-3" style={{ width: `${escrowPct}%` }} title={`Dalam Escrow: ${escrowPct}%`} />
+                <div className="bg-secondary-container h-3" style={{ width: `${transferredPct}%` }} title={`Sudah Dicairkan: ${transferredPct}%`} />
               </div>
               <div className="grid grid-cols-2 gap-2 mt-1">
                 <div className="flex flex-col p-2 rounded bg-surface-container-low">
@@ -856,7 +870,7 @@ export default async function DashboardPage() {
                   <span className="font-title-md text-title-md font-bold text-on-surface">
                     {formatRupiah(displayEscrow)}
                   </span>
-                  <span className="font-caption text-caption text-on-surface-variant">82% alokasi</span>
+                  <span className="font-caption text-caption text-on-surface-variant">{escrowPct}% alokasi</span>
                 </div>
                 <div className="flex flex-col p-2 rounded bg-surface-container-low">
                   <span className="font-micro-badge text-micro-badge text-secondary uppercase font-bold">
@@ -865,7 +879,7 @@ export default async function DashboardPage() {
                   <span className="font-title-md text-title-md font-bold text-on-surface">
                     {formatRupiah(displaySiapCair)}
                   </span>
-                  <span className="font-caption text-caption text-on-surface-variant">18% ke Rekening</span>
+                  <span className="font-caption text-caption text-on-surface-variant">{transferredPct}% ke Rekening</span>
                 </div>
               </div>
             </div>

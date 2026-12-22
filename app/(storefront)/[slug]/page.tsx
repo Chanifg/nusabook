@@ -1,10 +1,43 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { findCatalogAgent } from "@/lib/catalog-data";
-import { bookingStore } from "@/lib/booking-store";
 import { formatRupiah } from "@/lib/utils";
 import { MaterialIcon } from "@/components/ui/icon";
+import { TripImage } from "@/components/ui/trip-image";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  let title = "Etalase Mitra Travel";
+  let description = "Jelajahi paket Open Trip & Private Trip resmi dengan kuota real-time di Nusabook.";
+
+  try {
+    const supabase = await createClient();
+    const { data: agent } = (await supabase
+      .from("travel_agents")
+      .select("business_name, city, description")
+      .eq("slug", slug)
+      .eq("is_active", true)
+      .maybeSingle()) as { data: any };
+
+    if (agent) {
+      title = `${agent.business_name} (${agent.city})`;
+      description = agent.description || description;
+    }
+  } catch {
+    // Fallback metadata only
+  }
+
+  return {
+    title,
+    description,
+    openGraph: { title, description, type: "website" },
+  };
+}
 
 export default async function StorefrontPage({
   params,
@@ -14,7 +47,7 @@ export default async function StorefrontPage({
   const { slug } = await params;
   const supabase = await createClient();
 
-  // Query agent and published packages in parallel to eliminate serial network waterfall
+  // Query agent and published non-deleted packages strictly from PostgreSQL
   const [agentRes, pkgRes] = await Promise.all([
     supabase
       .from("travel_agents")
@@ -22,67 +55,65 @@ export default async function StorefrontPage({
       .eq("slug", slug)
       .eq("is_active", true)
       .maybeSingle(),
-    supabase
-      .from("tour_packages")
+    (supabase.from("tour_packages") as any)
       .select("*, trip_schedules(*), travel_agents!inner(slug, is_active)")
       .eq("travel_agents.slug", slug)
       .eq("travel_agents.is_active", true)
-      .eq("is_published", true),
+      .eq("is_published", true)
+      .is("deleted_at", null),
   ]);
 
-  let agentData = agentRes.data as any;
-  let packages: any[] = (pkgRes.data as any[]) || [];
+  const agentData = agentRes.data as any;
+  const packages: any[] = ((pkgRes.data as any[]) || []).map((pkg) => ({
+    ...pkg,
+    trip_schedules: (pkg.trip_schedules || []).filter((sch: any) => !sch.deleted_at),
+  }));
 
   if (!agentData) {
-    const catalogAgent = findCatalogAgent(slug);
-    if (!catalogAgent) {
-      notFound();
+    notFound();
+  }
+
+  let totalPaidTrips = 0;
+  let totalServedPax = 0;
+  let avgRatingText = "5.0";
+  let reviewCount = 0;
+
+  try {
+    const packageIds = packages.map((p) => p.id);
+    const [paidRes, revRes] = await Promise.all([
+      (supabase.from("bookings") as any)
+        .select("total_pax")
+        .eq("agent_id", agentData.id)
+        .eq("payment_status", "PAID"),
+      packageIds.length > 0
+        ? (supabase.from("trip_reviews") as any)
+            .select("rating")
+            .in("package_id", packageIds)
+            .eq("is_verified", true)
+        : Promise.resolve({ data: [] }),
+    ]);
+    const paidRows = (paidRes.data as any[]) || [];
+    totalPaidTrips = paidRows.length;
+    totalServedPax = paidRows.reduce((acc, row) => acc + Number(row.total_pax || 0), 0);
+
+    const revRows = (revRes.data as any[]) || [];
+    reviewCount = revRows.length;
+    if (reviewCount > 0) {
+      const sum = revRows.reduce((acc, r) => acc + Number(r.rating || 5), 0);
+      avgRatingText = (sum / reviewCount).toFixed(1);
     }
-    agentData = {
-      business_name: catalogAgent.business_name,
-      city: catalogAgent.city,
-      description: catalogAgent.description,
-      whatsapp_number: catalogAgent.whatsapp_number,
-      bank_name: catalogAgent.bank_name,
-      bank_account_number: catalogAgent.bank_account_number,
-      bank_account_name: catalogAgent.bank_account_name,
-    };
-    if (packages.length === 0) {
-      packages = catalogAgent.packages.map((pkg) => ({
-        id: pkg.id,
-        title: pkg.title,
-        slug: pkg.slug,
-        package_type: pkg.category,
-        category: pkg.category,
-        destination: pkg.destination_city,
-        destination_city: pkg.destination_city,
-        description: pkg.description,
-        thumbnail_url: pkg.thumbnail_url,
-        cover_image_url: pkg.thumbnail_url,
-        price_publish: pkg.pricePerPax,
-        duration_days: pkg.duration_days,
-        trip_schedules: pkg.schedules.map((sch) => {
-          const liveQ = bookingStore.getScheduleQuota(sch.id);
-          const available = Math.max(0, liveQ.total - liveQ.reserved - liveQ.booked);
-          return {
-            id: sch.id,
-            price_per_pax: sch.pricePerPax || pkg.pricePerPax,
-            departure_date: sch.departureDate,
-            quota_remaining: available,
-            total_quota: liveQ.total,
-            quota_total: liveQ.total,
-            reserved_quota: liveQ.reserved,
-            booked_quota: liveQ.booked,
-          };
-        }),
-      }));
-    }
+  } catch {
+    // Keep clean zero defaults if aggregate query fails
   }
 
   const businessName = agentData.business_name;
   const city = agentData.city || "";
   const description = agentData.description || "";
   const whatsapp = agentData.whatsapp_number || "";
+  const bannerUrl =
+    agentData.banner_url ||
+    packages[0]?.thumbnail_url ||
+    "/images/trips/borobudur-merapi.jpg";
 
   return (
     <div className="bg-surface font-body-regular text-on-surface antialiased min-h-screen">
@@ -148,8 +179,7 @@ export default async function StorefrontPage({
           <div
             className="w-full h-72 sm:h-80 lg:h-96 relative bg-cover bg-center overflow-hidden"
             style={{
-              backgroundImage:
-                'url("https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=1600&q=80")',
+              backgroundImage: `url("${bannerUrl}")`,
             }}
           >
             <div className="absolute inset-0 bg-gradient-to-t from-background via-primary/30 to-black/50" />
@@ -235,9 +265,11 @@ export default async function StorefrontPage({
                 </div>
                 <div>
                   <div className="font-headline-sm text-headline-sm text-on-surface font-bold">
-                    4.9<span className="text-caption font-caption text-outline"> / 5.0</span>
+                    {avgRatingText}<span className="text-caption font-caption text-outline"> / 5.0</span>
                   </div>
-                  <div className="font-caption text-caption text-outline">428 Ulasan Terverifikasi</div>
+                  <div className="font-caption text-caption text-outline">
+                    {reviewCount > 0 ? `${reviewCount} Ulasan Terverifikasi` : "Mitra Terverifikasi"}
+                  </div>
                 </div>
               </div>
 
@@ -247,9 +279,9 @@ export default async function StorefrontPage({
                 </div>
                 <div>
                   <div className="font-headline-sm text-headline-sm text-on-surface font-bold">
-                    1.450+
+                    {packages.length} Paket
                   </div>
-                  <div className="font-caption text-caption text-outline">Trip Berhasil Terlaksana</div>
+                  <div className="font-caption text-caption text-outline">Katalog Trip Aktif</div>
                 </div>
               </div>
 
@@ -259,21 +291,21 @@ export default async function StorefrontPage({
                 </div>
                 <div>
                   <div className="font-headline-sm text-headline-sm text-on-surface font-bold">
-                    14.800+
+                    {totalServedPax > 0 ? `${totalServedPax} Pax` : `${totalPaidTrips} Order`}
                   </div>
-                  <div className="font-caption text-caption text-outline">Wisatawan Terlayani</div>
+                  <div className="font-caption text-caption text-outline">Peserta Terkonfirmasi</div>
                 </div>
               </div>
 
               <div className="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex items-center gap-3 border border-outline-variant/20">
                 <div className="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-700">
-                  <MaterialIcon name="schedule" className="text-xl" />
+                  <MaterialIcon name="verified_user" className="text-xl" />
                 </div>
                 <div>
                   <div className="font-headline-sm text-headline-sm text-emerald-700 font-bold">
-                    &lt; 5 Menit
+                    {agentData.is_verified ? "Resmi" : "Aktif"}
                   </div>
-                  <div className="font-caption text-caption text-outline">Rata-rata Respon Chat</div>
+                  <div className="font-caption text-caption text-outline">Proteksi Dana Escrow</div>
                 </div>
               </div>
             </div>
@@ -312,11 +344,9 @@ export default async function StorefrontPage({
                     className="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col border border-outline-variant/20 group"
                   >
                     <div className="relative h-48 w-full bg-surface-container overflow-hidden">
-                      <img
-                        src={
-                          pkg.thumbnail_url ||
-                          "https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=600&q=80"
-                        }
+                      <TripImage
+                        src={pkg.thumbnail_url || "/images/trips/borobudur-merapi.jpg"}
+                        fallbackSrc="/images/trips/borobudur-merapi.jpg"
                         alt={pkg.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />

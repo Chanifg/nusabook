@@ -1,8 +1,71 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { MaterialIcon } from "@/components/ui/icon";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+
+interface FlaggedBookingItem {
+  bookingCode: string;
+  scheduleId: string;
+  customerName: string;
+  customerEmail: string;
+  customerWhatsapp: string;
+  totalPax: number;
+  totalAmount: number;
+  paymentStatus: string;
+  paymentReference: string;
+  paidAt: string | null;
+  expiredAt: string | null;
+  tripTitle: string;
+  agentName: string;
+  remainingQuota: number | null;
+}
+
+interface AdminBookingItem {
+  id: string;
+  bookingCode: string;
+  customerName: string;
+  customerEmail: string;
+  customerWhatsapp: string;
+  totalPax: number;
+  totalAmount: number;
+  paymentStatus: string;
+  paymentMethod: string;
+  paymentReference: string;
+  agentName: string;
+  tripTitle: string;
+  departureDate: string;
+  passengerCount: number;
+  ticketCode: string | null;
+  createdAt: string;
+}
+
+interface AdminPayoutItem {
+  id: string;
+  agentName: string;
+  agentCity: string;
+  amount: number;
+  platformDeduction: number;
+  netTransferred: number;
+  status: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountHolder: string;
+  bankReferenceNumber: string | null;
+  requestedAt: string;
+}
+
+interface PaymentLogItem {
+  id: string;
+  order_code: string | null;
+  reference_id: string | null;
+  event_type: string;
+  provider: string | null;
+  http_status: number | null;
+  signature_valid: boolean | null;
+  notes: string | null;
+  created_at: string;
+}
 
 export interface TravelAgentItem {
   id: string;
@@ -19,124 +82,11 @@ export interface TravelAgentItem {
   totalBooking: number;
 }
 
-// Mock data agen travel yang terdaftar di platform Nusabook
-const INITIAL_AGENTS: TravelAgentItem[] = [
-  {
-    id: "agent-001",
-    businessName: "Pesona Merapi Tour & Travel",
-    slug: "pesona-merapi",
-    ownerName: "Rian Pratama",
-    ownerPhone: "0812-3456-7890",
-    city: "Sleman",
-    province: "D.I. Yogyakarta",
-    joinedDate: "2026-08-14",
-    isVerified: true,
-    isActive: true,
-    packageCount: 6,
-    totalBooking: 142,
-  },
-  {
-    id: "agent-002",
-    businessName: "Batam Island Adventures",
-    slug: "batam-adventures",
-    ownerName: "Siti Nurhaliza",
-    ownerPhone: "0819-8765-4321",
-    city: "Batam",
-    province: "Kepulauan Riau",
-    joinedDate: "2026-08-28",
-    isVerified: true,
-    isActive: true,
-    packageCount: 4,
-    totalBooking: 98,
-  },
-  {
-    id: "agent-003",
-    businessName: "Rinjani Highland Trekker",
-    slug: "rinjani-trekker",
-    ownerName: "Lalu Hendra",
-    ownerPhone: "0852-3344-5566",
-    city: "Lombok Timur",
-    province: "Nusa Tenggara Barat",
-    joinedDate: "2026-09-02",
-    isVerified: false,
-    isActive: true,
-    packageCount: 3,
-    totalBooking: 45,
-  },
-  {
-    id: "agent-004",
-    businessName: "Bromo Sunrise Expedition",
-    slug: "bromo-sunrise",
-    ownerName: "Budi Santoso",
-    ownerPhone: "0878-1122-3344",
-    city: "Malang",
-    province: "Jawa Timur",
-    joinedDate: "2026-09-10",
-    isVerified: true,
-    isActive: true,
-    packageCount: 8,
-    totalBooking: 210,
-  },
-  {
-    id: "agent-005",
-    businessName: "Karimunjawa Seaview Tour",
-    slug: "karimunjawa-seaview",
-    ownerName: "Ahmad Fauzi",
-    ownerPhone: "0896-7788-9900",
-    city: "Jepara",
-    province: "Jawa Tengah",
-    joinedDate: "2026-09-18",
-    isVerified: false,
-    isActive: true,
-    packageCount: 5,
-    totalBooking: 64,
-  },
-  {
-    id: "agent-006",
-    businessName: "Phinisi Komodo Voyage",
-    slug: "phinisi-komodo",
-    ownerName: "Citra Anindita",
-    ownerPhone: "0813-9988-7766",
-    city: "Labuan Bajo",
-    province: "Nusa Tenggara Timur",
-    joinedDate: "2026-09-25",
-    isVerified: true,
-    isActive: true,
-    packageCount: 4,
-    totalBooking: 115,
-  },
-  {
-    id: "agent-007",
-    businessName: "Derawan Marine Explorer",
-    slug: "derawan-explorer",
-    ownerName: "Bayu Saputra",
-    ownerPhone: "0821-5566-7788",
-    city: "Berau",
-    province: "Kalimantan Timur",
-    joinedDate: "2026-10-04",
-    isVerified: false,
-    isActive: false,
-    packageCount: 2,
-    totalBooking: 18,
-  },
-  {
-    id: "agent-008",
-    businessName: "Toba Caldera Heritage Tour",
-    slug: "toba-caldera",
-    ownerName: "Dewi Lestari",
-    ownerPhone: "0818-0987-6543",
-    city: "Samosir",
-    province: "Sumatera Utara",
-    joinedDate: "2026-10-12",
-    isVerified: true,
-    isActive: true,
-    packageCount: 3,
-    totalBooking: 52,
-  },
-];
+// Data agen travel dimuat langsung dari PostgreSQL via /api/admin/agents
 
 export default function SuperAdminPage() {
-  const [agents, setAgents] = useState<TravelAgentItem[]>(INITIAL_AGENTS);
+  const [agents, setAgents] = useState<TravelAgentItem[]>([]);
+  const [agentsLoading, setAgentsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | "verified" | "unverified">("all");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -144,6 +94,202 @@ export default function SuperAdminPage() {
 
   // Modal State untuk inspeksi detail dokumen legalitas agen
   const [selectedAgentDetail, setSelectedAgentDetail] = useState<TravelAgentItem | null>(null);
+
+  // State antrean PAID_AFTER_EXPIRED
+  const [flaggedBookings, setFlaggedBookings] = useState<FlaggedBookingItem[]>([]);
+  const [flaggedLoading, setFlaggedLoading] = useState<boolean>(true);
+  const [flaggedError, setFlaggedError] = useState<string | null>(null);
+  const [resolvingCode, setResolvingCode] = useState<string | null>(null);
+
+  // State manajemen pesanan seluruh status, payout, & audit log
+  const [adminBookings, setAdminBookings] = useState<AdminBookingItem[]>([]);
+  const [bookingsLoading, setBookingsLoading] = useState<boolean>(true);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>("ALL");
+  const [orderSearch, setOrderSearch] = useState<string>("");
+  const [cancellingCode, setCancellingCode] = useState<string | null>(null);
+
+  const [payouts, setPayouts] = useState<AdminPayoutItem[]>([]);
+  const [payoutsLoading, setPayoutsLoading] = useState<boolean>(true);
+  const [bankRefInputs, setBankRefInputs] = useState<Record<string, string>>({});
+  const [approvingPayoutId, setApprovingPayoutId] = useState<string | null>(null);
+
+  const [paymentLogs, setPaymentLogs] = useState<PaymentLogItem[]>([]);
+  const [logsLoading, setLogsLoading] = useState<boolean>(true);
+
+  const loadFlaggedBookings = async () => {
+    setFlaggedLoading(true);
+    setFlaggedError(null);
+    try {
+      const res = await fetch("/api/admin/bookings/flagged", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFlaggedError(data?.error || "Sesi Super Admin diperlukan untuk memuat antrean refund.");
+        setFlaggedBookings([]);
+        return;
+      }
+      setFlaggedBookings(Array.isArray(data?.bookings) ? data.bookings : []);
+    } catch {
+      setFlaggedError("Gagal terhubung ke server untuk memuat antrean flagging.");
+    } finally {
+      setFlaggedLoading(false);
+    }
+  };
+
+  const loadAgents = async () => {
+    setAgentsLoading(true);
+    try {
+      const res = await fetch("/api/admin/agents", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.agents)) {
+        setAgents(data.agents);
+      }
+    } catch {
+      // Keep empty state on failure
+    } finally {
+      setAgentsLoading(false);
+    }
+  };
+
+  const loadAdminBookings = async () => {
+    setBookingsLoading(true);
+    try {
+      const res = await fetch("/api/admin/bookings", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.bookings)) {
+        setAdminBookings(data.bookings);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setBookingsLoading(false);
+    }
+  };
+
+  const loadPayouts = async () => {
+    setPayoutsLoading(true);
+    try {
+      const res = await fetch("/api/admin/payouts", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.payouts)) {
+        setPayouts(data.payouts);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setPayoutsLoading(false);
+    }
+  };
+
+  const loadPaymentLogs = async () => {
+    setLogsLoading(true);
+    try {
+      const res = await fetch("/api/admin/payment-logs", { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.logs)) {
+        setPaymentLogs(data.logs);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLogsLoading(false);
+    }
+  };
+
+  const handleSyncAll = async () => {
+    showToast("Menyinkronkan seluruh data portal Super Admin...");
+    await Promise.all([
+      loadAgents(),
+      loadFlaggedBookings(),
+      loadAdminBookings(),
+      loadPayouts(),
+      loadPaymentLogs(),
+    ]);
+  };
+
+  const handleAdminCancelOrder = async (bookingCode: string) => {
+    if (!confirm(`Batalkan/refund pesanan ${bookingCode}? Kuota jadwal akan otomatis disesuaikan.`)) {
+      return;
+    }
+    setCancellingCode(bookingCode);
+    try {
+      const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingCode)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "ADMIN_MANUAL_CANCEL" }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(json?.error || "Gagal memproses pembatalan/refund pesanan.");
+        return;
+      }
+      showToast(json?.message || `Pesanan ${bookingCode} berhasil diperbarui.`);
+      await Promise.all([loadAdminBookings(), loadFlaggedBookings(), loadPaymentLogs()]);
+    } catch {
+      showToast("Terjadi gangguan koneksi saat membatalkan pesanan.");
+    } finally {
+      setCancellingCode(null);
+    }
+  };
+
+  const handleApprovePayout = async (payoutId: string) => {
+    const bankRefNumber = (bankRefInputs[payoutId] || "").trim();
+    if (!bankRefNumber) {
+      showToast("Masukkan nomor referensi transfer bank terlebih dahulu.");
+      return;
+    }
+    setApprovingPayoutId(payoutId);
+    try {
+      const res = await fetch(`/api/admin/payouts/${encodeURIComponent(payoutId)}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bankRefNumber }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(json?.error || "Gagal menyetujui pencairan payout.");
+        return;
+      }
+      showToast(json?.message || "Payout berhasil ditransfer.");
+      await loadPayouts();
+    } catch {
+      showToast("Gagal menghubungi server payout admin.");
+    } finally {
+      setApprovingPayoutId(null);
+    }
+  };
+
+  useEffect(() => {
+    loadAgents();
+    loadFlaggedBookings();
+    loadAdminBookings();
+    loadPayouts();
+    loadPaymentLogs();
+  }, []);
+
+  const handleResolveFlagged = async (
+    bookingCode: string,
+    action: "REFUND" | "CONFIRM_MANUAL"
+  ) => {
+    setResolvingCode(bookingCode);
+    try {
+      const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingCode)}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || "Gagal memproses resolusi transaksi.");
+        return;
+      }
+      setFlaggedBookings((prev) => prev.filter((item) => item.bookingCode !== bookingCode));
+      showToast(data?.message || `Transaksi ${bookingCode} berhasil diproses.`);
+    } catch {
+      showToast("Terjadi gangguan koneksi saat memproses transaksi.");
+    } finally {
+      setResolvingCode(null);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -185,8 +331,12 @@ export default function SuperAdminPage() {
       });
 
       if (!res.ok) {
-        // Fallback simulasi delay jika berjalan di lingkungan mock lokal
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        const errJson = await res.json().catch(() => null);
+        setAgents((prev) =>
+          prev.map((a) => (a.id === agent.id ? { ...a, isVerified: previousState } : a))
+        );
+        showToast(errJson?.error || "Gagal memperbarui status verifikasi agen.");
+        return;
       }
 
       showToast(
@@ -195,12 +345,10 @@ export default function SuperAdminPage() {
           : `Status verifikasi mitra "${agent.businessName}" DINONAKTIFKAN.`
       );
     } catch {
-      // Fallback mulus untuk demo mock
-      showToast(
-        nextChecked
-          ? `Mitra "${agent.businessName}" resmi DIVERIFIKASI (Simulasi).`
-          : `Status verifikasi mitra "${agent.businessName}" DINONAKTIFKAN (Simulasi).`
+      setAgents((prev) =>
+        prev.map((a) => (a.id === agent.id ? { ...a, isVerified: previousState } : a))
       );
+      showToast("Gagal menghubungi server verifikasi admin.");
     } finally {
       setUpdatingId(null);
     }
@@ -214,6 +362,20 @@ export default function SuperAdminPage() {
     const percentage = total > 0 ? Math.round((verified / total) * 100) : 0;
     return { total, verified, unverified, percentage };
   }, [agents]);
+
+  const filteredAdminBookings = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return adminBookings.filter((b) => {
+      if (orderStatusFilter !== "ALL" && b.paymentStatus !== orderStatusFilter) return false;
+      if (!q) return true;
+      return (
+        b.bookingCode.toLowerCase().includes(q) ||
+        b.customerName.toLowerCase().includes(q) ||
+        b.agentName.toLowerCase().includes(q) ||
+        b.tripTitle.toLowerCase().includes(q)
+      );
+    });
+  }, [adminBookings, orderStatusFilter, orderSearch]);
 
   // Filter pencarian dan status
   const filteredAgents = useMemo(() => {
@@ -397,8 +559,8 @@ export default function SuperAdminPage() {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => showToast("Memperbarui status database mitra agen...")}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs"
+              onClick={handleSyncAll}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
             >
               <MaterialIcon name="refresh" className="text-base text-slate-500" />
               <span>Sinkronkan Data</span>
@@ -464,7 +626,7 @@ export default function SuperAdminPage() {
       </section>
 
       {/* TABEL DAFTAR AGEN TRAVEL & KONTROL */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <section id="kyc" className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         {/* Header Kontrol Tabel & Search */}
         <div className="p-5 border-b border-slate-100 flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -558,7 +720,13 @@ export default function SuperAdminPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredAgents.length > 0 ? (
+              {agentsLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500 text-sm">
+                    Memuat daftar mitra agen dari database...
+                  </td>
+                </tr>
+              ) : filteredAgents.length > 0 ? (
                 filteredAgents.map((agent, index) => {
                   const isUpdating = updatingId === agent.id;
                   return (
@@ -781,6 +949,391 @@ export default function SuperAdminPage() {
               </button>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* BAGIAN 3: Antrean Flagging Pembayaran Terlambat (PAID_AFTER_EXPIRED) */}
+      <section className="bg-white rounded-2xl border border-amber-200 shadow-xs overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-amber-100 bg-amber-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-amber-800 text-xs font-bold uppercase tracking-wider mb-1">
+              <MaterialIcon name="currency_exchange" className="text-base" />
+              <span>Pengawasan Pembayaran QRIS</span>
+            </div>
+            <h2 className="font-bold text-slate-900 text-base sm:text-lg">
+              Antrean Flagging PAID_AFTER_EXPIRED
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Transaksi yang terbayar setelah batas waktu 20 menit habis dan kuota telah dilepas. Tindak lanjuti dengan refund penuh atau konfirmasi manual apabila kursi masih tersedia.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadFlaggedBookings}
+            disabled={flaggedLoading}
+            className="min-h-[40px] self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-amber-900 text-xs font-bold hover:bg-amber-50 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <MaterialIcon name="refresh" className={`text-base ${flaggedLoading ? "animate-spin" : ""}`} />
+            <span>Muat Ulang</span>
+          </button>
+        </div>
+
+        <div className="p-5 sm:p-6">
+          {flaggedLoading ? (
+            <div className="py-8 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
+              <MaterialIcon name="progress_activity" className="text-lg animate-spin text-primary" />
+              <span>Memuat antrean transaksi PAID_AFTER_EXPIRED...</span>
+            </div>
+          ) : flaggedError ? (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
+              <MaterialIcon name="lock" className="text-base text-slate-400 shrink-0" />
+              <span>{flaggedError}</span>
+            </div>
+          ) : flaggedBookings.length === 0 ? (
+            <div className="py-8 text-center bg-slate-50 rounded-xl border border-slate-100">
+              <MaterialIcon name="verified_user" className="text-3xl text-emerald-500 mb-1" />
+              <p className="font-semibold text-slate-700 text-sm">
+                Tidak ada transaksi PAID_AFTER_EXPIRED yang menunggu penanganan
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Semua pembayaran QRIS masuk sesuai batas waktu reservasi.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {flaggedBookings.map((item) => {
+                const isBusy = resolvingCode === item.bookingCode;
+                return (
+                  <div
+                    key={item.bookingCode}
+                    className="p-4 rounded-xl border border-amber-200 bg-amber-50/20 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-sm text-slate-900">
+                          {item.bookingCode}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                          PAID_AFTER_EXPIRED
+                        </span>
+                        <span className="text-xs font-bold text-emerald-700">
+                          Rp {item.totalAmount.toLocaleString("id-ID")}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-700 font-semibold">
+                        {item.tripTitle} ({item.totalPax} Pax) - {item.agentName}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Pemesan: {item.customerName} ({item.customerWhatsapp}) | Ref: {item.paymentReference}
+                        {item.remainingQuota !== null ? ` | Sisa kuota jadwal: ${item.remainingQuota} kursi` : ""}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleResolveFlagged(item.bookingCode, "CONFIRM_MANUAL")}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Konfirmasi Manual (PAID)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleResolveFlagged(item.bookingCode, "REFUND")}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Tandai Refund Selesai
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* BAGIAN 4: Manajemen Seluruh Transaksi & Manifes Pesanan */}
+      <section id="transactions" className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                Manajemen Pesanan &amp; Filter Status
+              </h2>
+              <p className="text-xs text-slate-500">
+                Pantau seluruh reservasi lintas mitra, status pembayaran QRIS/VA, jumlah peserta, serta aksi batal/refund.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {["ALL", "UNPAID", "PAID", "EXPIRED", "CANCELLED", "PAID_AFTER_EXPIRED", "REFUNDED"].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setOrderStatusFilter(st)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    orderStatusFilter === st
+                      ? "bg-[#0D47A1] text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <input
+            type="text"
+            value={orderSearch}
+            onChange={(e) => setOrderSearch(e.target.value)}
+            placeholder="Cari kode booking, nama pemesan, paket wisata, atau agen..."
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#0D47A1]"
+          />
+        </div>
+
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse min-w-[780px]">
+            <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-bold border-b border-slate-200">
+              <tr>
+                <th className="py-3 px-4">Kode Booking</th>
+                <th className="py-3 px-4">Pemesan &amp; Manifes</th>
+                <th className="py-3 px-4">Paket &amp; Mitra</th>
+                <th className="py-3 px-4">Nominal &amp; Metode</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Aksi Admin</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {bookingsLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                    Memuat daftar transaksi dari PostgreSQL...
+                  </td>
+                </tr>
+              ) : filteredAdminBookings.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                    Tidak ada transaksi sesuai filter status atau kata kunci.
+                  </td>
+                </tr>
+              ) : (
+                filteredAdminBookings.map((b) => (
+                  <tr key={b.id} className="hover:bg-slate-50/70">
+                    <td className="py-3.5 px-4">
+                      <span className="font-mono font-bold text-[#0D47A1] block">{b.bookingCode}</span>
+                      {b.ticketCode && (
+                        <span className="font-mono text-[10px] text-emerald-700">{b.ticketCode}</span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="font-bold text-slate-800 block">{b.customerName}</span>
+                      <span className="text-slate-500">{b.totalPax} Pax ({b.passengerCount} manifes)</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="font-semibold text-slate-800 block">{b.tripTitle}</span>
+                      <span className="text-slate-500">{b.agentName} • Berangkat {b.departureDate}</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="font-bold text-slate-900 block">
+                        Rp {b.totalAmount.toLocaleString("id-ID")}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">{b.paymentMethod}</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                        {b.paymentStatus}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {["UNPAID", "PAID", "PAID_AFTER_EXPIRED"].includes(b.paymentStatus) ? (
+                        <button
+                          type="button"
+                          disabled={cancellingCode === b.bookingCode}
+                          onClick={() => handleAdminCancelOrder(b.bookingCode)}
+                          className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 cursor-pointer disabled:opacity-50"
+                        >
+                          {cancellingCode === b.bookingCode
+                            ? "Memproses..."
+                            : b.paymentStatus === "PAID"
+                              ? "Refund & Lepas Kuota"
+                              : "Batalkan Pesanan"}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">Final</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* BAGIAN 5: Ledger & Approval Pencairan Payout Mitra */}
+      <section id="payout" className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-slate-100">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900">
+            Ledger &amp; Persetujuan Payout Mitra (Fee 2%)
+          </h2>
+          <p className="text-xs text-slate-500">
+            Proses pencairan dana dari Escrow ke rekening mitra travel disertai input nomor referensi transfer bank.
+          </p>
+        </div>
+
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse min-w-[760px]">
+            <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-bold border-b border-slate-200">
+              <tr>
+                <th className="py-3 px-4">Mitra Agen</th>
+                <th className="py-3 px-4">Nominal Bruto &amp; Net 98%</th>
+                <th className="py-3 px-4">Rekening Tujuan</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Approval &amp; Ref Transfer</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {payoutsLoading ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-slate-500">
+                    Memuat pengajuan pencairan dana...
+                  </td>
+                </tr>
+              ) : payouts.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-slate-500">
+                    Belum ada pengajuan pencairan dana mitra.
+                  </td>
+                </tr>
+              ) : (
+                payouts.map((po) => (
+                  <tr key={po.id} className="hover:bg-slate-50/70">
+                    <td className="py-3.5 px-4">
+                      <span className="font-bold text-slate-900 block">{po.agentName}</span>
+                      <span className="text-slate-500">{po.agentCity}</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="font-bold text-slate-900 block">
+                        Rp {po.amount.toLocaleString("id-ID")}
+                      </span>
+                      <span className="text-[11px] text-emerald-700">
+                        Net: Rp {po.netTransferred.toLocaleString("id-ID")}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="font-mono font-bold text-slate-800 block">
+                        {po.bankName} {po.bankAccountNumber}
+                      </span>
+                      <span className="text-[11px] text-slate-500">{po.bankAccountHolder}</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-800">
+                        {po.status}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {po.status === "REQUESTED" || po.status === "APPROVED" ? (
+                        <div className="inline-flex items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="No. Ref Transfer"
+                            value={bankRefInputs[po.id] || ""}
+                            onChange={(e) =>
+                              setBankRefInputs((prev) => ({ ...prev, [po.id]: e.target.value }))
+                            }
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono w-36"
+                          />
+                          <button
+                            type="button"
+                            disabled={approvingPayoutId === po.id}
+                            onClick={() => handleApprovePayout(po.id)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                          >
+                            {approvingPayoutId === po.id ? "Menyimpan..." : "Transfer Selesai"}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="font-mono text-[11px] text-slate-600">
+                          {po.bankReferenceNumber || "-"}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* BAGIAN 6: Audit Log Webhook & Pembayaran (payment_logs) */}
+      <section id="audit" className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-slate-100">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900">
+            Audit Log Webhook &amp; Gateway Pembayaran
+          </h2>
+          <p className="text-xs text-slate-500">
+            50 aktivitas terakhir dari tabel payment_logs untuk penelusuran komplain pembayaran.
+          </p>
+        </div>
+
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse min-w-[760px]">
+            <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-bold border-b border-slate-200">
+              <tr>
+                <th className="py-3 px-4">Waktu</th>
+                <th className="py-3 px-4">Order / Ref</th>
+                <th className="py-3 px-4">Event</th>
+                <th className="py-3 px-4">HTTP / Signature</th>
+                <th className="py-3 px-4">Catatan</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {logsLoading ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-slate-500">
+                    Memuat log pembayaran...
+                  </td>
+                </tr>
+              ) : paymentLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-slate-500">
+                    Belum ada catatan payment_logs.
+                  </td>
+                </tr>
+              ) : (
+                paymentLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
+                      {new Date(log.created_at).toLocaleString("id-ID")}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="font-mono font-bold text-slate-800 block">
+                        {log.order_code || "-"}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {log.reference_id || "-"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 font-mono font-bold text-[#0D47A1]">
+                      {log.event_type} ({log.provider || "-"})
+                    </td>
+                    <td className="py-3 px-4 font-mono">
+                      HTTP {log.http_status || "-"} •{" "}
+                      {log.signature_valid === false
+                        ? "Sig Invalid"
+                        : log.signature_valid === true
+                          ? "Sig Valid"
+                          : "-"}
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">{log.notes || "-"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </section>
     </div>

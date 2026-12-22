@@ -4,7 +4,18 @@ import { ManualTransferProvider } from "./manual-transfer";
 import { TripayPaymentProvider } from "./providers/tripay-provider";
 
 export function getPaymentGateway(provider?: string): PaymentGateway {
-  const selectedProvider = provider || process.env.PAYMENT_PROVIDER || "mock";
+  const defaultProvider =
+    process.env.NODE_ENV === "production" ? "tripay" : "mock";
+  const selectedProvider = provider || process.env.PAYMENT_PROVIDER || defaultProvider;
+
+  if (
+    process.env.NODE_ENV === "production" &&
+    selectedProvider.toLowerCase() === "mock"
+  ) {
+    throw new Error(
+      "PAYMENT_PROVIDER=mock tidak diizinkan di mode production. Konfigurasikan tripay atau manual_transfer."
+    );
+  }
 
   switch (selectedProvider.toLowerCase()) {
     case "tripay":

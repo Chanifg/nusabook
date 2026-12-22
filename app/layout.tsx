@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { SITE_CONFIG } from "@/lib/config/site";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -10,8 +11,31 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Nusabook - SaaS & Marketplace Tour & Travel Indonesia",
-  description: "Platform digitalisasi operasional dan etalase online untuk UMKM Tour and Travel di Indonesia.",
+  metadataBase: new URL(SITE_CONFIG.appUrl),
+  title: {
+    default: "Nusabook - Marketplace & SaaS Tour & Travel Terpercaya Indonesia",
+    template: "%s | Nusabook Indonesia",
+  },
+  description:
+    "Platform pemesanan Open Trip & Private Trip terverifikasi dengan pembayaran QRIS aman, anti-overbooking real-time, dan E-Tiket otomatis.",
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    siteName: "Nusabook Indonesia",
+    title: "Nusabook - Jelajah & Booking Paket Wisata Resmi Indonesia",
+    description:
+      "Cari Open Trip & Private Trip terbaik langsung dari operator lokal terverifikasi dengan jaminan kuota real-time dan pembayaran QRIS instan.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Nusabook Indonesia",
+    description:
+      "Marketplace & sistem reservasi paket wisata anti-overbooking untuk UMKM Tour & Travel.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({

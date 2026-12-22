@@ -54,6 +54,7 @@ export default function LoginPage() {
   }, [showForgotModal]);
 
   const handleDemoCustomerLogin = () => {
+    if (process.env.NODE_ENV === "production") return;
     saveCustomerSession(DEFAULT_DEMO_CUSTOMER);
     router.push(redirectTarget || "/account");
     router.refresh();
@@ -83,22 +84,6 @@ export default function LoginPage() {
       });
 
       if (error) {
-        if (loginMode === "customer") {
-          // Hybrid customer session fallback for demo/local environment
-          saveCustomerSession({
-            id: `cust-${Date.now()}`,
-            fullName: email.trim().split("@")[0].replace(/[._-]/g, " "),
-            email: email.trim(),
-            phoneNumber: "081234567890",
-            role: "customer",
-            city: "Yogyakarta",
-            whatsappReminderEnabled: true,
-          });
-          router.push(redirectTarget || "/account");
-          router.refresh();
-          return;
-        }
-
         if (
           error.message.toLowerCase().includes("invalid login credentials") ||
           error.message.toLowerCase().includes("invalid_grant")
@@ -133,7 +118,7 @@ export default function LoginPage() {
             id: data.user.id,
             fullName: profile?.full_name || data.user.email?.split("@")[0] || "Pelanggan NusaBook",
             email: data.user.email || email.trim(),
-            phoneNumber: profile?.phone_number || "081234567890",
+            phoneNumber: profile?.phone_number || "",
             role: "customer",
             whatsappReminderEnabled: true,
           });
@@ -144,15 +129,6 @@ export default function LoginPage() {
         router.refresh();
       }
     } catch {
-      if (loginMode === "customer") {
-        saveCustomerSession({
-          ...DEFAULT_DEMO_CUSTOMER,
-          email: email.trim(),
-        });
-        router.push(redirectTarget || "/account");
-        router.refresh();
-        return;
-      }
       setErrorMessage("Terjadi kesalahan sistem saat mencoba masuk. Silakan coba lagi.");
       setIsLoading(false);
     }
@@ -369,8 +345,8 @@ export default function LoginPage() {
             </div>
           </form>
 
-          {/* Instant Demo Access for Customer */}
-          {loginMode === "customer" && (
+          {/* Instant Demo Access for Customer (non-production only) */}
+          {process.env.NODE_ENV !== "production" && loginMode === "customer" && (
             <div className="mt-4 pt-4 border-t border-outline-variant/20">
               <button
                 type="button"

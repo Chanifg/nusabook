@@ -4,18 +4,33 @@ import { updateSession } from "@/lib/supabase/middleware";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Hanya panggil updateSession pada rute privat yang memerlukan autentikasi
-  const isProtectedRoute =
+  const isProtectedPage =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/account") ||
-    pathname.startsWith("/admin") ||
-    pathname.startsWith("/api/admin");
+    pathname.startsWith("/admin");
+
+  const isProtectedApi =
+    pathname.startsWith("/api/admin") ||
+    pathname.startsWith("/api/financials") ||
+    pathname.startsWith("/api/manifest") ||
+    pathname.startsWith("/api/bookings/manual");
+
+  // Hanya panggil updateSession pada rute privat yang memerlukan autentikasi
+  const isProtectedRoute = isProtectedPage || isProtectedApi;
 
   if (isProtectedRoute) {
     try {
       return await updateSession(request);
     } catch {
-      return NextResponse.next();
+      if (isProtectedApi) {
+        return NextResponse.json(
+          { success: false, error: "Sesi autentikasi tidak dapat diverifikasi." },
+          { status: 401 }
+        );
+      }
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(loginUrl);
     }
   }
 

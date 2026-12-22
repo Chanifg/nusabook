@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { CityChips } from "@/components/marketplace/city-chips";
+import { buildCsWhatsappUrl } from "@/lib/config/site";
 
 // ─── Calendar Helpers ──────────────────────────────────────────────────────
 const MONTH_NAMES = [
@@ -32,29 +33,29 @@ function formatShort(d: Date) {
 const HERO_SLIDES = [
   {
     id: 1,
-    url: "https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=2000&q=80",
+    url: "/images/trips/bromo-sunrise.jpg",
     title: "Gunung Bromo & Savana Teletubbies",
     location: "Malang & Probolinggo, Jawa Timur",
     badge: "DESTINASI TERPOPULER",
   },
   {
     id: 2,
-    url: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=2000&q=80",
+    url: "/images/trips/labuan-bajo-padar.jpg",
     title: "Labuan Bajo & Taman Nasional Komodo",
     location: "Nusa Tenggara Timur",
     badge: "LIVEABOARD PHINISI",
   },
   {
     id: 3,
-    url: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=2000&q=80",
-    title: "Eksotisme Karimunjawa & Island Hopping",
-    location: "Jepara, Jawa Tengah",
-    badge: "SNORKELING & BAHARI",
+    url: "/images/trips/nusa-penida-kelingking.jpg",
+    title: "Eksplorasi Nusa Penida & Kelingking Beach",
+    location: "Klungkung, Bali",
+    badge: "ISLAND DAY TOUR",
   },
   {
     id: 4,
-    url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2000&q=80",
-    title: "Kawah Ijen Blue Fire & Kawah Wurung",
+    url: "/images/trips/kawah-ijen-bluefire.jpg",
+    title: "Kawah Ijen Blue Fire & Savana Baluran",
     location: "Banyuwangi, Jawa Timur",
     badge: "MIDNIGHT TOUR",
   },
@@ -77,11 +78,14 @@ interface ExplorePackage {
   agentSlug: string;
   isVerified: boolean;
   nextDepartureDate: string;
+  departureDateRaw?: string;
+  facilitiesIncluded?: string[];
   originalPrice?: number;
   pricePerPax: number;
   priceNote?: string;
   totalQuota: number;
   availableQuota: number;
+  isSoldOut?: boolean;
   quotaStatus: "urgent" | "safe" | "warning";
   quotaLabel: string;
   quotaBadge: string;
@@ -91,258 +95,6 @@ interface ExplorePackage {
   vehicleType: string;
   facility: string;
 }
-
-const EXPLORE_PACKAGES: ExplorePackage[] = [
-  {
-    id: "pkg-merapi",
-    title: "Sunrise Lava Tour Merapi & Bunker Kaliadem",
-    slug: "sunrise-lava-tour-merapi",
-    category: "open_trip",
-    categoryLabel: "Open Trip",
-    durationDays: 1,
-    durationNights: 0,
-    durationLabel: "1 Hari / Sunrise",
-    destinationCity: "Yogyakarta",
-    locationDetails: "Kaliurang, Sleman, Yogyakarta",
-    thumbnailUrl:
-      "https://images.unsplash.com/photo-1704288038005-d64b6cbbd569?auto=format&fit=crop&w=1200&q=80",
-    thumbnailAlt: "Jeep lava tour Kaliadem berlatar Gunung Merapi yang megah",
-    agentName: "Pesona Merapi Tour & Travel",
-    agentSlug: "pesona-merapi",
-    isVerified: true,
-    nextDepartureDate: "Sabtu, 24 Okt 2026",
-    originalPrice: 300000,
-    pricePerPax: 250000,
-    totalQuota: 12,
-    availableQuota: 6,
-    quotaStatus: "safe",
-    quotaLabel: "Tersisa 6 Kursi Tersedia",
-    quotaBadge: "Auto-Lock",
-    occupancyPercent: 50,
-    rating: 4.9,
-    reviewCount: 310,
-    vehicleType: "Jeep 4x4 Hardtop",
-    facility: "Tiket & Asuransi Masuk",
-  },
-  {
-    id: "pkg-borobudur",
-    title: "Private Premium Trip Candi Borobudur & Punthuk Setumbu",
-    slug: "borobudur-punthuk-setumbu",
-    category: "private_trip",
-    categoryLabel: "Private Trip",
-    durationDays: 1,
-    durationNights: 0,
-    durationLabel: "1 Hari",
-    destinationCity: "Magelang",
-    locationDetails: "Magelang, Jawa Tengah",
-    thumbnailUrl:
-      "https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=1200&q=80",
-    thumbnailAlt: "Siluet stupa Candi Borobudur di pagi hari",
-    agentName: "Borobudur Sunrise Tour",
-    agentSlug: "borobudur-sunrise",
-    isVerified: true,
-    nextDepartureDate: "Minggu, 25 Okt 2026",
-    originalPrice: 750000,
-    pricePerPax: 650000,
-    totalQuota: 8,
-    availableQuota: 4,
-    quotaStatus: "safe",
-    quotaLabel: "Tersisa 4 Kursi",
-    quotaBadge: "Private Guide",
-    occupancyPercent: 50,
-    rating: 4.9,
-    reviewCount: 165,
-    vehicleType: "Innova Reborn AC",
-    facility: "Tiket Candi & Guide Lokal",
-  },
-
-  {
-    id: "pkg-1",
-    title: "Open Trip Bromo Sunrise & Savana Teletubbies 1D",
-    slug: "bromo-sunrise-savana",
-    category: "open_trip",
-    categoryLabel: "Open Trip",
-    durationDays: 1,
-    durationNights: 0,
-    durationLabel: "1 Hari / Midnight",
-    destinationCity: "Malang",
-    locationDetails: "TNBTS, Jawa Timur",
-    thumbnailUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuCcX4F4QbtGOXCOeZQ4KaZdUizrGjplMtolbXn1KUVk0GAgCI6pk7ZaN-hqQbhtq-4yeeXkphBG5LNAPi6n-QqybUe21PrPA155-tfdWzAHm7KQEMOSl2-DwHjDIluIbjNKTbOCPcgCe2eS6b_bHps-qa0dg37yhRmljsIy3EGSRFGC5Lh91nkFkwsqZYPRIpZl4jm5jd0OdnwcGZv-OZSj6yA6TZladJWPrMy-3NV4SVGElyLHsCk",
-    thumbnailAlt: "Dramatic sunrise over Mount Bromo with sea of clouds and Mount Semeru erupting",
-    agentName: "Pesona Nusantara Tour (Malang)",
-    agentSlug: "bromo-overland",
-    isVerified: true,
-    nextDepartureDate: "Minggu, 18 Okt 2026",
-    originalPrice: 550000,
-    pricePerPax: 450000,
-    totalQuota: 12,
-    availableQuota: 2,
-    quotaStatus: "urgent",
-    quotaLabel: "Tersisa 2 Kursi Lagi!",
-    quotaBadge: "Pessimistic Hold",
-    occupancyPercent: 90,
-    rating: 4.9,
-    reviewCount: 248,
-    vehicleType: "Jeep 4x4 Hardtop",
-    facility: "Tiket TNBTS Termasuk",
-  },
-  {
-    id: "pkg-2",
-    title: "Labuan Bajo Komodo Phinisi Sail 3D2N AC Cabin",
-    slug: "labuan-bajo-komodo-phinisi",
-    category: "liveaboard",
-    categoryLabel: "Liveaboard",
-    durationDays: 3,
-    durationNights: 2,
-    durationLabel: "3 Hari 2 Malam",
-    destinationCity: "Labuan Bajo",
-    locationDetails: "Labuan Bajo, NTT",
-    thumbnailUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuBivb0bPrQvfD2TrcdjJxqpLb2GepfU8gv4L3xqBzlu5Wj4Y9LeQdIBQoXk4jmiBZggicy4XIubGjZhjP7uHUSH_cmVsZIag8tNrNfqLFORnCzGRb3uedKXIOPLNXRB9kH_4geKG9BrQl6IWrVqT33N1rbJptT4vx6AnFpgwHsb1O-YzxU-E7VnSY5SjDe2VnvNrqaJqLtmamds5wzTqywE2Fz45w6HD7Ep2QAS2yI6j_LQWpGZ-Sk",
-    thumbnailAlt: "Traditional Indonesian Phinisi wooden schooner cruising in Komodo National Park",
-    agentName: "Flores Bahari Mandiri (Labuan Bajo)",
-    agentSlug: "flores-bahari",
-    isVerified: true,
-    nextDepartureDate: "Jumat, 23 Okt 2026",
-    pricePerPax: 2850000,
-    priceNote: "All-inclusive trip",
-    totalQuota: 16,
-    availableQuota: 4,
-    quotaStatus: "safe",
-    quotaLabel: "Tersisa 4 Kabin (Kapasitas 16 Pax)",
-    quotaBadge: "Instant Book",
-    occupancyPercent: 65,
-    rating: 4.9,
-    reviewCount: 420,
-    vehicleType: "Phinisi Superior AC",
-    facility: "Ranger & Drone Included",
-  },
-  {
-    id: "pkg-3",
-    title: "Kawah Ijen Blue Fire & Kawah Wurung Midnight",
-    slug: "kawah-ijen-blue-fire",
-    category: "midnight",
-    categoryLabel: "Midnight Tour",
-    durationDays: 1,
-    durationNights: 0,
-    durationLabel: "1 Hari (Midnight)",
-    destinationCity: "Banyuwangi",
-    locationDetails: "Banyuwangi, Jatim",
-    thumbnailUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuCLgFs8-wRy35MRB1MmqXtf7lOHb2kq3f6Bp4AFu_m-g5jffFf5Nhk5lxyKwRrTl8T4sREu8v_k8qUJhZ7wjy4aGsv64QZKp6NJDXsWQBp_qmQabp5b8tG8YqO-EQTX3YxFgHFBWAQPN65m6FHIXfflaUmvlZLjlKUMrC8erx00tCp33bQC8rmNVcQBt8E8eDOnculalKBkzJnCncdsfzCB9f0fMvtbbzQbuk9xPOJWf21-qLA47Ic",
-    thumbnailAlt: "Rare natural blue fire electric flames burning inside Mount Ijen crater",
-    agentName: "Osing Heritage Travel (Banyuwangi)",
-    agentSlug: "osing-heritage",
-    isVerified: true,
-    nextDepartureDate: "Kamis, 22 Okt 2026",
-    pricePerPax: 380000,
-    priceNote: "Harga Transparan",
-    totalQuota: 18,
-    availableQuota: 5,
-    quotaStatus: "warning",
-    quotaLabel: "Tersisa 5 Kursi Tersedia",
-    quotaBadge: "Pasti Berangkat",
-    occupancyPercent: 72,
-    rating: 4.8,
-    reviewCount: 189,
-    vehicleType: "Transport PP Stasiun",
-    facility: "Masker Gas & Guide Resmi",
-  },
-  {
-    id: "pkg-4",
-    title: "Eksotisme Karimunjawa Bahari 3D2N Full Snorkeling",
-    slug: "karimunjawa-bahari-snorkeling",
-    category: "open_trip",
-    categoryLabel: "Bahari Trip",
-    durationDays: 3,
-    durationNights: 2,
-    durationLabel: "3 Hari 2 Malam",
-    destinationCity: "Jepara",
-    locationDetails: "Jepara, Jawa Tengah",
-    thumbnailUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuDn3zNMCoxWEaGCCJWqM_r8VWXFf5cf99VKdK2pcsO-0xEYoS-VweBH-zxtDpKwp1H5OsFiliWX5E8pSigJepCqXNM1RMUqFwq9Ls4PUSs-IVj24LtpwE0WuQAnK6mQKv7E5m1d9eRpp5aWqkp3kFZ_qDl9uNIo_HaYE53mYiJGb3tWVocaAWKzHUvpx8u8f2Y_tB9hmmbriIZEBYi3xDteHV7dpi66wfZavqCwU-OCRMPGSdvCx1E",
-    thumbnailAlt: "Pristine coral reef and crystal clear turquoise sea in Karimunjawa Jepara",
-    agentName: "Karimun Wave Explorer (Jepara)",
-    agentSlug: "karimun-wave",
-    isVerified: true,
-    nextDepartureDate: "Rabu, 28 Okt 2026",
-    pricePerPax: 1250000,
-    priceNote: "Paket Komplit Bahari",
-    totalQuota: 20,
-    availableQuota: 8,
-    quotaStatus: "safe",
-    quotaLabel: "Tersisa 8 Kursi (Express Bahari)",
-    quotaBadge: "Pasti Berangkat",
-    occupancyPercent: 55,
-    rating: 4.9,
-    reviewCount: 312,
-    vehicleType: "Express Bahari PP",
-    facility: "Homestay AC + Makan 6x",
-  },
-  {
-    id: "pkg-5",
-    title: "Dieng Golden Sunrise Sikunir & Telaga Warna 2D1N",
-    slug: "dieng-golden-sunrise-highlands",
-    category: "open_trip",
-    categoryLabel: "Culture & Nature",
-    durationDays: 2,
-    durationNights: 1,
-    durationLabel: "2 Hari 1 Malam",
-    destinationCity: "Yogyakarta",
-    locationDetails: "Wonosobo, Jawa Tengah",
-    thumbnailUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuB18ZHxQoGmBSKU2KmCtG-OyjRLJniCW1TmJUjhUlx6rHfh8nXxmii_XAskAmH5jvbNcVTckIm9IpXExdJTMPw4q83tQ-YTHT_7GZCRQKIRQ8hxnsYXS3M73qVzfmLp1ECxH-n8AyZ4Y-tTCCsQt1-MuK2AlMG4UtquTalUjN-EhHdyl9UpTQOhUqAaaK5V2RLK4gQLDQZBnooYGTMY4_Fl3S2dHTG1o6UqKMlPC3WPpqm0fveY6nM",
-    thumbnailAlt: "Stunning golden sunrise from Sikunir hill overlooking lush volcanic valleys",
-    agentName: "Laras Dieng Adventure (Wonosobo)",
-    agentSlug: "wonoland-dieng",
-    isVerified: true,
-    nextDepartureDate: "Sabtu, 31 Okt 2026",
-    pricePerPax: 650000,
-    priceNote: "Best Value Weekend",
-    totalQuota: 15,
-    availableQuota: 3,
-    quotaStatus: "urgent",
-    quotaLabel: "Tersisa 3 Kursi",
-    quotaBadge: "Cepat Habis",
-    occupancyPercent: 85,
-    rating: 4.7,
-    reviewCount: 142,
-    vehicleType: "Homestay + Mie Ongklok",
-    facility: "Tiket Candi Arjuna",
-  },
-  {
-    id: "pkg-6",
-    title: "Derawan & Maratua Island Hopping Paradise 4D3N",
-    slug: "derawan-maratua-island-hopping",
-    category: "open_trip",
-    categoryLabel: "Island Hopping",
-    durationDays: 4,
-    durationNights: 3,
-    durationLabel: "4 Hari 3 Malam",
-    destinationCity: "Berau",
-    locationDetails: "Berau, Kaltim",
-    thumbnailUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuCt6L0eIGDDDHL8-2AFfICpuGpwWbWMe-AtzfMj56vX-JzgMsg0NbdqU3q8qAivhki39IBeo0BCcBpCZn9W2oJwwlyDPqbGVYbtvoE7hJ9HOlAlImERLkgBkY74RnFaElXTyMVDv-0hCcVS_REOLP5ewHWi6L71qcXW9Y81SZdh60yHL2ovsy-c9VX9VabnvUdEcv0KhYOr82Jr6SBbxXK76CCzyMh0nD4-8RFVlJ9fClgA_-ktNIo",
-    thumbnailAlt: "Stingless golden jellyfish drifting in marine lake Kakaban Island Derawan",
-    agentName: "Borneo Sea Expeditions (Berau)",
-    agentSlug: "borneo-sea",
-    isVerified: true,
-    nextDepartureDate: "Kamis, 05 Nov 2026",
-    pricePerPax: 2450000,
-    priceNote: "Premium Eksplorasi",
-    totalQuota: 16,
-    availableQuota: 6,
-    quotaStatus: "safe",
-    quotaLabel: "Tersisa 6 Kursi",
-    quotaBadge: "Jadwal Pasti",
-    occupancyPercent: 60,
-    rating: 4.9,
-    reviewCount: 98,
-    vehicleType: "Speedboat & Water Villa",
-    facility: "Ubur-ubur Kakaban",
-  },
-];
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat("id-ID", {
@@ -389,8 +141,8 @@ export default function MarketplaceExplorePage() {
   const [calOpen, setCalOpen] = useState(false);
   const [calYear, setCalYear] = useState(today.getFullYear());
   const [calMonth, setCalMonth] = useState(today.getMonth());
-  const [dateStart, setDateStart] = useState<Date | null>(new Date(2026, 9, 18));
-  const [dateEnd, setDateEnd]   = useState<Date | null>(new Date(2026, 9, 25));
+  const [dateStart, setDateStart] = useState<Date | null>(null);
+  const [dateEnd, setDateEnd]   = useState<Date | null>(null);
   const [hoverDate, setHoverDate] = useState<Date | null>(null);
   const calRef = useRef<HTMLDivElement>(null);
 
@@ -438,7 +190,16 @@ export default function MarketplaceExplorePage() {
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [maxPrice, setMaxPrice] = useState(5000000);
   const [selectedDuration, setSelectedDuration] = useState("");
+  const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState("schedule");
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 8;
+
+  const toggleFacilityFilter = (keyword: string) => {
+    setSelectedFacilities((prev) =>
+      prev.includes(keyword) ? prev.filter((item) => item !== keyword) : [...prev, keyword]
+    );
+  };
 
   const resetAllFilters = () => {
     setSearchQuery("");
@@ -453,59 +214,95 @@ export default function MarketplaceExplorePage() {
     setUrgentOnly(false);
     setMaxPrice(5000000);
     setSelectedDuration("");
+    setSelectedFacilities([]);
     setSortBy("schedule");
   };
 
-  const [liveQuotas, setLiveQuotas] = useState<
-    Record<
-      string,
-      {
-        totalQuota: number;
-        availableQuota: number;
-        bookedQuota: number;
-        reservedQuota: number;
-        isSoldOut: boolean;
-        quotaLabel: string;
-        quotaStatus: "urgent" | "safe" | "warning";
-        occupancyPercent: number;
-      }
-    >
-  >({});
+  const [catalogPackages, setCatalogPackages] = useState<ExplorePackage[]>([]);
+  const [isLoadingPackages, setIsLoadingPackages] = useState<boolean>(true);
+  const [catalogError, setCatalogError] = useState<string>("");
 
   useEffect(() => {
     let active = true;
-    async function fetchLiveQuotas() {
+    async function fetchLiveCatalog() {
+      setIsLoadingPackages(true);
+      setCatalogError("");
       try {
-        const res = await fetch("/api/packages/quota");
-        if (res.ok) {
-          const data = await res.json();
-          if (active && data.packages) {
-            setLiveQuotas(data.packages);
-          }
+        const res = await fetch("/api/packages/quota", { cache: "no-store" });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Gagal memuat katalog paket wisata");
         }
-      } catch {
-        // silent fallback
+        if (active && Array.isArray(data.catalog)) {
+          const normalized: ExplorePackage[] = data.catalog.map((item: any) => ({
+            id: String(item.id),
+            slug: String(item.slug),
+            title: String(item.title),
+            category:
+              item.category === "private_trip"
+                ? "private_trip"
+                : item.category === "liveaboard"
+                  ? "liveaboard"
+                  : item.category === "midnight"
+                    ? "midnight"
+                    : "open_trip",
+            categoryLabel: String(item.categoryLabel || "Open Trip"),
+            durationDays: Number(item.durationDays || 1),
+            durationNights: Number(item.durationNights || 0),
+            durationLabel: String(item.durationLabel || "1 Hari"),
+            destinationCity: String(item.destinationCity || ""),
+            locationDetails: String(item.locationDetails || item.destinationCity || ""),
+            thumbnailUrl: String(
+              item.thumbnailUrl || "/images/trips/merapi-jeep-lava.jpg"
+            ),
+            thumbnailAlt: String(item.thumbnailAlt || item.title || "Paket Wisata"),
+            agentName: String(item.agentName || "Mitra Nusabook"),
+            agentSlug: String(item.agentSlug || ""),
+            isVerified: Boolean(item.isVerified),
+            nextDepartureDate: String(item.nextDepartureDate || "-"),
+            departureDateRaw: item.departureDateRaw ? String(item.departureDateRaw).slice(0, 10) : "",
+            facilitiesIncluded: Array.isArray(item.facilitiesIncluded) ? item.facilitiesIncluded : [],
+            pricePerPax: Number(item.pricePerPax || 0),
+            priceNote: "Harga Transparan",
+            totalQuota: Number(item.totalQuota || 0),
+            availableQuota: Number(item.availableQuota || 0),
+            isSoldOut: Boolean(item.isSoldOut),
+            quotaStatus:
+              item.quotaStatus === "urgent"
+                ? "urgent"
+                : item.quotaStatus === "warning"
+                  ? "warning"
+                  : "safe",
+            quotaLabel: String(item.quotaLabel || "Tersedia"),
+            quotaBadge: item.isSoldOut
+              ? "Kuota Penuh"
+              : Number(item.availableQuota || 0) <= 3
+                ? "Segera Berangkat"
+                : "Jadwal Tersedia",
+            occupancyPercent: Number(item.occupancyPercent || 0),
+            rating: Number(item.rating || 5.0),
+            reviewCount: Number(item.reviewCount || 0),
+            vehicleType: "Transportasi Wisata",
+            facility: "Pemandu & Tiket",
+          }));
+          setCatalogPackages(normalized);
+        }
+      } catch (err: any) {
+        if (active) {
+          setCatalogError(err?.message || "Gagal terhubung ke database katalog");
+        }
+      } finally {
+        if (active) setIsLoadingPackages(false);
       }
     }
-    fetchLiveQuotas();
+    fetchLiveCatalog();
     return () => {
       active = false;
     };
   }, []);
 
   const filteredPackages = useMemo(() => {
-    let result = EXPLORE_PACKAGES.map((pkg) => {
-      const live = liveQuotas[pkg.slug];
-      if (!live) return pkg;
-      return {
-        ...pkg,
-        totalQuota: live.totalQuota,
-        availableQuota: live.availableQuota,
-        quotaLabel: live.quotaLabel,
-        quotaStatus: live.quotaStatus,
-        occupancyPercent: live.occupancyPercent,
-      };
-    }).filter((pkg) => {
+    let result = [...catalogPackages].filter((pkg) => {
       // Search Query
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
@@ -526,11 +323,15 @@ export default function MarketplaceExplorePage() {
           dieng: ["dieng", "wonosobo"],
           yogyakarta: ["yogyakarta", "jogja", "sleman"],
           "labuan bajo": ["labuan bajo", "komodo", "flores"],
+          bali: ["bali", "nusa penida", "ubud", "denpasar"],
+          jepara: ["jepara", "karimunjawa"],
+          berau: ["berau", "derawan", "maratua"],
           "mlg-sby": ["malang", "surabaya", "bromo"],
           bwx: ["banyuwangi", "ijen"],
           "smg-jpr": ["semarang", "jepara", "karimunjawa"],
           lbj: ["labuan bajo", "komodo", "flores"],
           "yog-wsb": ["yogyakarta", "wonosobo", "dieng", "sleman"],
+          dps: ["bali", "nusa penida", "ubud", "denpasar"],
         };
         const targets = cityMap[selectedCity.toLowerCase()] || [selectedCity.toLowerCase()];
         if (!targets.some((c) => pkg.destinationCity.toLowerCase().includes(c) || pkg.title.toLowerCase().includes(c) || (pkg.locationDetails || "").toLowerCase().includes(c))) {
@@ -564,6 +365,26 @@ export default function MarketplaceExplorePage() {
         if (selectedDuration === "4d3n" && pkg.durationDays < 4) return false;
       }
 
+      // Date range filter
+      if (dateStart && pkg.departureDateRaw) {
+        const startStr = dateStart.toISOString().slice(0, 10);
+        if (pkg.departureDateRaw < startStr) return false;
+      }
+      if (dateEnd && pkg.departureDateRaw) {
+        const endStr = dateEnd.toISOString().slice(0, 10);
+        if (pkg.departureDateRaw > endStr) return false;
+      }
+
+      // Facilities filter
+      if (selectedFacilities.length > 0) {
+        const joinedFacilities = (pkg.facilitiesIncluded || []).join(" ").toLowerCase();
+        const matchesAll = selectedFacilities.every((kw) =>
+          joinedFacilities.includes(kw.toLowerCase()) ||
+          pkg.title.toLowerCase().includes(kw.toLowerCase())
+        );
+        if (!matchesAll) return false;
+      }
+
       // Pax count requirement
       if (paxCount > 1) {
         if (pkg.availableQuota < paxCount) return false;
@@ -583,6 +404,7 @@ export default function MarketplaceExplorePage() {
 
     return result;
   }, [
+    catalogPackages,
     searchQuery,
     selectedCity,
     selectedTripType,
@@ -591,6 +413,9 @@ export default function MarketplaceExplorePage() {
     urgentOnly,
     verifiedOnly,
     selectedDuration,
+    dateStart,
+    dateEnd,
+    selectedFacilities,
     paxCount,
     sortBy,
   ]);
@@ -785,6 +610,12 @@ export default function MarketplaceExplorePage() {
                     <img
                       src={slide.url}
                       alt={slide.title}
+                      onError={(e) => {
+                        if (!e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = "1";
+                          e.currentTarget.src = "/images/trips/bromo-sunrise.jpg";
+                        }
+                      }}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -899,6 +730,7 @@ export default function MarketplaceExplorePage() {
                           <option value="smg-jpr">Semarang / Jepara</option>
                           <option value="lbj">Labuan Bajo</option>
                           <option value="yog-wsb">Yogyakarta / Wonosobo</option>
+                          <option value="dps">Bali / Nusa Penida</option>
                         </select>
                         <MaterialIcon name="expand_more" className="text-base text-slate-400 pointer-events-none absolute right-0" />
                       </div>
@@ -1058,10 +890,10 @@ export default function MarketplaceExplorePage() {
                     Tren Populer:
                   </span>
                   {[
+                    { label: "Labuan Bajo Padar", query: "Labuan Bajo" },
                     { label: "Bromo Sunrise", query: "Bromo" },
-                    { label: "Phinisi Komodo", query: "Komodo" },
+                    { label: "Nusa Penida Bali", query: "Nusa Penida" },
                     { label: "Kawah Ijen Blue Fire", query: "Ijen" },
-                    { label: "Snorkeling Menjangan", query: "Menjangan" },
                     { label: "Karimunjawa Bahari", query: "Karimunjawa" },
                   ].map((trend) => (
                     <button
@@ -1159,26 +991,23 @@ export default function MarketplaceExplorePage() {
                       Fasilitas Termasuk
                     </span>
                     <div className="space-y-2 font-body-regular text-body-regular text-on-surface-variant">
-                      <label className="flex items-center gap-2.5 cursor-pointer">
-                        <input defaultChecked className="w-4 h-4 rounded text-primary" type="checkbox" />
-                        <span>Armada Jeep / Boat Berizin</span>
-                      </label>
-                      <label className="flex items-center gap-2.5 cursor-pointer">
-                        <input defaultChecked className="w-4 h-4 rounded text-primary" type="checkbox" />
-                        <span>Tiket TNBTS / TN Komodo</span>
-                      </label>
-                      <label className="flex items-center gap-2.5 cursor-pointer">
-                        <input className="w-4 h-4 rounded text-primary" type="checkbox" />
-                        <span>Makan & Air Mineral</span>
-                      </label>
-                      <label className="flex items-center gap-2.5 cursor-pointer">
-                        <input className="w-4 h-4 rounded text-primary" type="checkbox" />
-                        <span>Dokumentasi Drone & DSLR</span>
-                      </label>
-                      <label className="flex items-center gap-2.5 cursor-pointer">
-                        <input className="w-4 h-4 rounded text-primary" type="checkbox" />
-                        <span>Asuransi Jasa Raharja</span>
-                      </label>
+                      {[
+                        { label: "Armada Jeep / Boat", keyword: "jeep" },
+                        { label: "Tiket Kawasan / TNBTS", keyword: "tiket" },
+                        { label: "Makan & Air Mineral", keyword: "makan" },
+                        { label: "Dokumentasi", keyword: "dokumentasi" },
+                        { label: "Asuransi Wisata", keyword: "asuransi" },
+                      ].map((fac) => (
+                        <label key={fac.keyword} className="flex items-center gap-2.5 cursor-pointer">
+                          <input
+                            checked={selectedFacilities.includes(fac.keyword)}
+                            onChange={() => toggleFacilityFilter(fac.keyword)}
+                            className="w-4 h-4 rounded text-primary"
+                            type="checkbox"
+                          />
+                          <span>{fac.label}</span>
+                        </label>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -1217,10 +1046,31 @@ export default function MarketplaceExplorePage() {
                   </div>
                 </div>
 
-                {/* 6 TOUR CARDS GRID */}
-                {filteredPackages.length > 0 ? (
+                {/* TOUR CARDS GRID */}
+                {isLoadingPackages ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {filteredPackages.map((pkg) => (
+                    {[1, 2, 3, 4].map((item) => (
+                      <div key={item} className="bg-surface-container-lowest rounded-xl p-4 shadow-sm animate-pulse space-y-4">
+                        <div className="h-44 rounded-lg bg-slate-200" />
+                        <div className="h-4 w-1/3 bg-slate-200 rounded" />
+                        <div className="h-5 w-3/4 bg-slate-200 rounded" />
+                        <div className="h-10 w-full bg-slate-100 rounded-lg" />
+                      </div>
+                    ))}
+                  </div>
+                ) : catalogError ? (
+                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-8 text-center space-y-3">
+                    <MaterialIcon name="error_outline" className="text-[40px] text-rose-600 mx-auto" />
+                    <h3 className="font-headline-sm text-headline-sm text-rose-900 font-bold">
+                      Gagal Memuat Paket dari Database
+                    </h3>
+                    <p className="text-xs text-rose-700 max-w-md mx-auto">{catalogError}</p>
+                  </div>
+                ) : filteredPackages.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {filteredPackages
+                      .slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
+                      .map((pkg) => (
                       <div
                         key={pkg.id}
                         className="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group"
@@ -1231,6 +1081,12 @@ export default function MarketplaceExplorePage() {
                               alt={pkg.thumbnailAlt}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                               src={pkg.thumbnailUrl}
+                              onError={(e) => {
+                                if (!e.currentTarget.dataset.fallbackApplied) {
+                                  e.currentTarget.dataset.fallbackApplied = "1";
+                                  e.currentTarget.src = "/images/trips/merapi-jeep-lava.jpg";
+                                }
+                              }}
                               loading="lazy"
                               decoding="async"
                             />
@@ -1398,51 +1254,54 @@ export default function MarketplaceExplorePage() {
                 )}
 
                 {/* PAGINATION BAR */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6">
-                  <span className="font-caption text-caption text-outline">
-                    Menampilkan <strong className="text-on-surface">1 - {filteredPackages.length}</strong> dari{" "}
-                    <strong className="text-on-surface">{filteredPackages.length}</strong> paket wisata aktif
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      className="w-9 h-9 rounded-lg bg-surface-container-lowest text-on-surface flex items-center justify-center hover:bg-surface-container disabled:opacity-40 transition-colors"
-                      disabled
-                      type="button"
-                    >
-                      <MaterialIcon name="chevron_left" className="text-[18px]" />
-                    </button>
-                    <button
-                      className="w-9 h-9 rounded-lg bg-primary text-on-primary font-body-semibold text-body-semibold flex items-center justify-center shadow-sm font-bold"
-                      type="button"
-                    >
-                      1
-                    </button>
-                    <button
-                      className="w-9 h-9 rounded-lg bg-surface-container-lowest text-on-surface font-body-semibold text-body-semibold flex items-center justify-center hover:bg-surface-container transition-colors font-bold"
-                      type="button"
-                    >
-                      2
-                    </button>
-                    <button
-                      className="w-9 h-9 rounded-lg bg-surface-container-lowest text-on-surface font-body-semibold text-body-semibold flex items-center justify-center hover:bg-surface-container transition-colors font-bold"
-                      type="button"
-                    >
-                      3
-                    </button>
-                    <button
-                      className="w-9 h-9 rounded-lg bg-surface-container-lowest text-on-surface font-body-semibold text-body-semibold flex items-center justify-center hover:bg-surface-container transition-colors font-bold"
-                      type="button"
-                    >
-                      4
-                    </button>
-                    <button
-                      className="w-9 h-9 rounded-lg bg-surface-container-lowest text-on-surface flex items-center justify-center hover:bg-surface-container transition-colors"
-                      type="button"
-                    >
-                      <MaterialIcon name="chevron_right" className="text-[18px]" />
-                    </button>
-                  </div>
-                </div>
+                {filteredPackages.length > 0 && (() => {
+                  const totalPages = Math.max(1, Math.ceil(filteredPackages.length / ITEMS_PER_PAGE));
+                  const safePage = Math.min(currentPage, totalPages);
+                  const startIdx = (safePage - 1) * ITEMS_PER_PAGE + 1;
+                  const endIdx = Math.min(safePage * ITEMS_PER_PAGE, filteredPackages.length);
+                  return (
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6">
+                      <span className="font-caption text-caption text-outline">
+                        Menampilkan <strong className="text-on-surface">{startIdx} - {endIdx}</strong> dari{" "}
+                        <strong className="text-on-surface">{filteredPackages.length}</strong> paket wisata aktif
+                      </span>
+                      {totalPages > 1 && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            className="w-9 h-9 rounded-lg bg-surface-container-lowest text-on-surface flex items-center justify-center hover:bg-surface-container disabled:opacity-40 transition-colors cursor-pointer"
+                            disabled={safePage <= 1}
+                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                            type="button"
+                          >
+                            <MaterialIcon name="chevron_left" className="text-[18px]" />
+                          </button>
+                          {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                            <button
+                              key={pageNum}
+                              onClick={() => setCurrentPage(pageNum)}
+                              className={`w-9 h-9 rounded-lg font-body-semibold text-body-semibold flex items-center justify-center transition-colors font-bold cursor-pointer ${
+                                pageNum === safePage
+                                  ? "bg-primary text-on-primary shadow-sm"
+                                  : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
+                              }`}
+                              type="button"
+                            >
+                              {pageNum}
+                            </button>
+                          ))}
+                          <button
+                            className="w-9 h-9 rounded-lg bg-surface-container-lowest text-on-surface flex items-center justify-center hover:bg-surface-container disabled:opacity-40 transition-colors cursor-pointer"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                            type="button"
+                          >
+                            <MaterialIcon name="chevron_right" className="text-[18px]" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </section>
@@ -1453,16 +1312,31 @@ export default function MarketplaceExplorePage() {
       <footer className="w-full bg-surface-container-low py-space-xl border-t border-slate-200">
         <div className="max-w-7xl mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-space-md text-on-surface-variant">
           <div className="flex items-center gap-space-sm">
-            <img
-              alt="Nusabook Brand Logo"
-              className="h-6 w-auto object-contain"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1U3Dc9ujBNuM7mgSPnQReIZqJpbXFrgBa8_v7KkLAxGoGg-NCEjy4Aw-pYXp9CiKsNHmqpLEMF2TzdVBIjehkrvhOp1eK3eYIfA64704YK0SOXTQb6gBESs7Xo_FJmMnJpYGla99v_5KwfnRrPX3mOY81yQP8OnvPcRn6zitzBMcBKr14d077mBMYP9cT2gZ37ppBCN_acPq-kd6A4kNOGLXs6_FK5SnaikbZm8kopURdxI0y2YnoftJw"
-            />
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
+              <MaterialIcon name="explore" className="text-[16px]" />
+            </div>
             <span className="font-body-semibold text-body-semibold text-primary font-bold">
               Nusabook UMKM Pariwisata
             </span>
           </div>
-          <div className="flex gap-space-lg font-caption text-caption">
+          <div className="flex flex-wrap items-center justify-center gap-space-lg font-caption text-caption">
+            <Link className="hover:text-on-surface transition-colors" href="/syarat-ketentuan">
+              Syarat &amp; Ketentuan
+            </Link>
+            <Link className="hover:text-on-surface transition-colors" href="/kebijakan-privasi">
+              Kebijakan Privasi
+            </Link>
+            <Link className="hover:text-on-surface transition-colors" href="/kebijakan-refund">
+              Kebijakan Refund
+            </Link>
+            <a
+              className="hover:text-on-surface transition-colors"
+              href={buildCsWhatsappUrl("Halo CS Nusabook, saya ingin bertanya tentang paket wisata.")}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Kontak CS
+            </a>
           </div>
           <div className="font-caption text-caption text-outline">© 2026 Nusabook Indonesia. Hak Cipta Dilindungi.</div>
         </div>

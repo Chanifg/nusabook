@@ -45,16 +45,19 @@ export default async function PackagesPage() {
     redirect("/login");
   }
 
-  // Fetch packages with associated schedules count
-  const { data: packagesData } = await supabase
-    .from("tour_packages")
+  // Fetch non-deleted packages with associated schedules count
+  const { data: packagesData } = await (supabase.from("tour_packages") as any)
     .select(
-      "id, title, slug, category, destination_city, duration_days, duration_nights, thumbnail_url, is_published, created_at, trip_schedules(id)"
+      "id, title, slug, category, destination_city, duration_days, duration_nights, thumbnail_url, is_published, created_at, trip_schedules(id, deleted_at)"
     )
     .eq("agent_id", agent.id)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false });
 
-  const typedPackages = (packagesData as unknown as PackageWithSchedules[]) || [];
+  const typedPackages = ((packagesData as unknown as any[]) || []).map((pkg) => ({
+    ...pkg,
+    trip_schedules: (pkg.trip_schedules || []).filter((s: any) => !s.deleted_at),
+  })) as PackageWithSchedules[];
 
   const formattedPackages: PackageItem[] = typedPackages.map((pkg) => ({
     id: pkg.id,

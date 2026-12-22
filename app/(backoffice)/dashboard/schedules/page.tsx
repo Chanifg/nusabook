@@ -32,14 +32,14 @@ export default async function SchedulesPage() {
     redirect("/login");
   }
 
-  // 1. Fetch all packages of this agent for selection
-  const { data: packagesData } = await supabase
-    .from("tour_packages")
+  // 1. Fetch active non-deleted packages of this agent for selection
+  const { data: packagesData } = await (supabase.from("tour_packages") as any)
     .select("id, title")
     .eq("agent_id", agent.id)
+    .is("deleted_at", null)
     .order("title", { ascending: true });
 
-  const packages: PackageOption[] = (packagesData || []).map((pkg) => ({
+  const packages: PackageOption[] = (packagesData || []).map((pkg: any) => ({
     id: pkg.id,
     title: pkg.title,
   }));
@@ -50,12 +50,12 @@ export default async function SchedulesPage() {
   let schedules: ScheduleWithPackage[] = [];
 
   if (packageIds.length > 0) {
-    const { data: schedulesData } = await supabase
-      .from("trip_schedules")
+    const { data: schedulesData } = await (supabase.from("trip_schedules") as any)
       .select(
         "id, package_id, departure_date, return_date, total_quota, reserved_quota, booked_quota, price_per_pax, status, version, created_at, updated_at, tour_package:tour_packages(id, title, slug, category, destination_city)"
       )
       .in("package_id", packageIds)
+      .is("deleted_at", null)
       .order("departure_date", { ascending: true });
 
     schedules = (schedulesData as unknown as ScheduleWithPackage[]) || [];

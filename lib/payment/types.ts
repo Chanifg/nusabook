@@ -5,6 +5,7 @@ export interface CreateInvoiceParams {
   customerEmail: string;
   customerPhone: string;
   tripTitle: string;
+  paymentMethod?: string;
   expiryMinutes?: number;
   bankDetails?: {
     bankName: string;
@@ -36,5 +37,5 @@ export interface CallbackVerificationResult {
 export interface PaymentGateway {
   name: string;
   createInvoice(params: CreateInvoiceParams): Promise<InvoiceResult>;
-  verifyCallback(payload: any, headers?: Record<string, string>): Promise<CallbackVerificationResult>;
+  verifyCallback(payload: any, headers?: Record<string, string>, rawBody?: string): Promise<CallbackVerificationResult>;
 }

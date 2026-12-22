@@ -1,5 +1,17 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
+import { requireAgentOwner } from "@/lib/auth/guards";
+import { maskNik } from "@/lib/security/pdp-crypto";
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 interface FlattenedPassenger {
   orderNumber: number;
@@ -14,239 +26,122 @@ interface FlattenedPassenger {
   checkedInAt: string | null;
 }
 
-// Mock data penumpang untuk keperluan pratinjau cetak dan pengujian lokal
-const MOCK_PRINT_PASSENGERS: FlattenedPassenger[] = [
-  {
-    orderNumber: 1,
-    fullName: "Budi Santoso",
-    gender: "L",
-    idCardNumber: "3507123456780001",
-    phoneNumber: "081234567890",
-    emergencyContact: "081298765432 (Istri)",
-    specialNotes: "Duduk di baris depan (riwayat mabuk darat)",
-    bookingCode: "NBK-BRM-001",
-    isCheckedIn: true,
-    checkedInAt: "2026-10-18T06:15:00Z",
-  },
-  {
-    orderNumber: 2,
-    fullName: "Siti Nurhaliza",
-    gender: "P",
-    idCardNumber: "3507234567890002",
-    phoneNumber: "081987654321",
-    emergencyContact: "-",
-    specialNotes: "-",
-    bookingCode: "NBK-BRM-001",
-    isCheckedIn: true,
-    checkedInAt: "2026-10-18T06:20:00Z",
-  },
-  {
-    orderNumber: 3,
-    fullName: "Ahmad Fauzi",
-    gender: "L",
-    idCardNumber: "3507345678900003",
-    phoneNumber: "085233445566",
-    emergencyContact: "085211223344 (Kakak)",
-    specialNotes: "Vegetarian (tidak makan olahan daging)",
-    bookingCode: "NBK-BRM-002",
-    isCheckedIn: false,
-    checkedInAt: null,
-  },
-  {
-    orderNumber: 4,
-    fullName: "Dewi Lestari",
-    gender: "P",
-    idCardNumber: "3507456789010004",
-    phoneNumber: "087811223344",
-    emergencyContact: "-",
-    specialNotes: "-",
-    bookingCode: "NBK-BRM-002",
-    isCheckedIn: true,
-    checkedInAt: "2026-10-18T06:35:00Z",
-  },
-  {
-    orderNumber: 5,
-    fullName: "Rian Pratama",
-    gender: "L",
-    idCardNumber: "3507567890120005",
-    phoneNumber: "089677889900",
-    emergencyContact: "-",
-    specialNotes: "-",
-    bookingCode: "NBK-BRM-003",
-    isCheckedIn: false,
-    checkedInAt: null,
-  },
-  {
-    orderNumber: 6,
-    fullName: "Intan Permatasari",
-    gender: "P",
-    idCardNumber: "3507678901230006",
-    phoneNumber: "081399887766",
-    emergencyContact: "081300998877 (Suami)",
-    specialNotes: "Membawa kamera tripod profesional",
-    bookingCode: "NBK-BRM-003",
-    isCheckedIn: true,
-    checkedInAt: "2026-10-18T06:40:00Z",
-  },
-  {
-    orderNumber: 7,
-    fullName: "Eko Prasetyo",
-    gender: "L",
-    idCardNumber: "3507789012340007",
-    phoneNumber: "082155667788",
-    emergencyContact: "-",
-    specialNotes: "-",
-    bookingCode: "NBK-BRM-004",
-    isCheckedIn: false,
-    checkedInAt: null,
-  },
-  {
-    orderNumber: 8,
-    fullName: "Maya Anggraini",
-    gender: "P",
-    idCardNumber: "3507890123450008",
-    phoneNumber: "081277665544",
-    emergencyContact: "-",
-    specialNotes: "-",
-    bookingCode: "NBK-BRM-004",
-    isCheckedIn: true,
-    checkedInAt: "2026-10-18T06:50:00Z",
-  },
-  {
-    orderNumber: 9,
-    fullName: "Bayu Saputra",
-    gender: "L",
-    idCardNumber: "3507901234560009",
-    phoneNumber: "085712349876",
-    emergencyContact: "085788990011 (Ayah)",
-    specialNotes: "Penjemputan di Terminal Arjosari",
-    bookingCode: "NBK-BRM-005",
-    isCheckedIn: false,
-    checkedInAt: null,
-  },
-  {
-    orderNumber: 10,
-    fullName: "Citra Anindita",
-    gender: "P",
-    idCardNumber: "3507012345670010",
-    phoneNumber: "081809876543",
-    emergencyContact: "-",
-    specialNotes: "-",
-    bookingCode: "NBK-BRM-005",
-    isCheckedIn: true,
-    checkedInAt: "2026-10-18T07:05:00Z",
-  },
-];
-
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ scheduleId: string }> }
 ) {
   try {
+    const guard = await requireAgentOwner();
+    if (!guard.ok) return guard.response;
+
     const { scheduleId } = await params;
     const safeScheduleId = scheduleId || "SCH-261018-A";
 
-    // Default mock data operator dan paket trip
-    let agentName = "Nusantara Tour & Travel (Mitra Resmi Nusabook)";
-    let agentAddress = "Jl. Ijen No. 45, Klojen, Kota Malang, Jawa Timur";
-    let agentContact = "0812-3456-7890 / cs@nusantaratour.id";
-    let tripTitle = "Eksplorasi Sunrise Bromo & Midnight Crater 2D1N";
-    let departureDateFormatted = "Sabtu, 18 Oktober 2026";
-    let meetingPoint = "Stasiun Malang Kota Baru (Pintu Timur)";
-    let totalQuota = 12;
-    let passengers: FlattenedPassenger[] = MOCK_PRINT_PASSENGERS;
+    let agentName = "Mitra Resmi Nusabook";
+    let agentAddress = "Indonesia";
+    let agentContact = "-";
+    let tripTitle = "Paket Wisata Nusabook";
+    let departureDateFormatted = "-";
+    let meetingPoint = "-";
+    let totalQuota = 0;
+    const passengers: FlattenedPassenger[] = [];
 
-    // Coba ambil data riil jika Supabase aktif dan memiliki sesi pengguna
-    try {
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+    const supabase = hasServiceRoleKey() ? createAdminClient() : await createClient();
 
-      if (user) {
-        const { data: agent } = await supabase
-          .from("travel_agents")
-          .select("id, business_name, office_address, city, whatsapp_number")
-          .eq("owner_id", user.id)
-          .maybeSingle();
+    if (guard.agentId) {
+      const { data: agent } = (await supabase
+        .from("travel_agents")
+        .select("id, business_name, office_address, city, whatsapp_number")
+        .eq("id", guard.agentId)
+        .maybeSingle()) as { data: any };
 
-        if (agent) {
-          agentName = agent.business_name;
-          agentAddress = `${agent.office_address || "Kantor Pusat Mitra"}, ${agent.city || "Indonesia"}`;
-          agentContact = agent.whatsapp_number || agentContact;
-        }
+      if (agent) {
+        agentName = agent.business_name;
+        agentAddress = `${agent.office_address || "Kantor Pusat Mitra"}, ${agent.city || "Indonesia"}`;
+        agentContact = agent.whatsapp_number || agentContact;
+      }
+    }
 
-        const { data: schedule } = await (supabase.from("trip_schedules") as any)
-          .select("id, departure_date, return_date, total_quota, price_per_pax, tour_packages(id, title, destination_city, meeting_point, agent_id)")
-          .eq("id", safeScheduleId)
-          .maybeSingle();
+    const { data: schedule } = await (supabase.from("trip_schedules") as any)
+      .select("id, departure_date, return_date, total_quota, price_per_pax, tour_packages(id, title, destination_city, meeting_point, agent_id)")
+      .eq("id", safeScheduleId)
+      .maybeSingle();
 
-        if (schedule && schedule.tour_packages) {
-          tripTitle = schedule.tour_packages.title;
-          meetingPoint = schedule.tour_packages.meeting_point || meetingPoint;
-          totalQuota = schedule.total_quota;
+    if (schedule && schedule.tour_packages) {
+      if (
+        guard.role !== "superadmin" &&
+        guard.agentId &&
+        schedule.tour_packages.agent_id !== guard.agentId
+      ) {
+        return NextResponse.json(
+          { error: "Akses ditolak: Anda tidak berhak mengakses manifes jadwal agen lain." },
+          { status: 403 }
+        );
+      }
 
-          try {
-            const d = new Date(schedule.departure_date);
-            departureDateFormatted = d.toLocaleDateString("id-ID", {
-              weekday: "long",
-              year: "numeric",
-              month: "long",
-              day: "numeric",
+      tripTitle = schedule.tour_packages.title;
+      meetingPoint = schedule.tour_packages.meeting_point || meetingPoint;
+      totalQuota = schedule.total_quota;
+
+      try {
+        const d = new Date(schedule.departure_date);
+        departureDateFormatted = d.toLocaleDateString("id-ID", {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        });
+      } catch {
+        departureDateFormatted = schedule.departure_date;
+      }
+
+      let bookingsQuery = (supabase.from("bookings") as any)
+        .select(`
+          id,
+          booking_code,
+          customer_name,
+          customer_whatsapp,
+          booking_passengers (
+            id,
+            full_name,
+            gender,
+            id_card_number,
+            phone_number,
+            emergency_contact,
+            special_notes,
+            is_checked_in,
+            checked_in_at
+          )
+        `)
+        .eq("schedule_id", safeScheduleId)
+        .eq("payment_status", "PAID")
+        .order("created_at", { ascending: true });
+
+      if (guard.role !== "superadmin" && guard.agentId) {
+        bookingsQuery = bookingsQuery.eq("agent_id", guard.agentId);
+      }
+
+      const { data: bookings } = await bookingsQuery;
+
+      if (bookings && bookings.length > 0) {
+        let orderNum = 1;
+        for (const b of bookings) {
+          for (const p of b.booking_passengers || []) {
+            passengers.push({
+              orderNumber: orderNum++,
+              fullName: p.full_name,
+              gender: p.gender === "MALE" ? "L" : p.gender === "FEMALE" ? "P" : "-",
+              idCardNumber: p.id_card_number ? maskNik(String(p.id_card_number)) : "-",
+              phoneNumber: p.phone_number || b.customer_whatsapp || "-",
+              emergencyContact: p.emergency_contact || "-",
+              specialNotes: p.special_notes || "-",
+              bookingCode: b.booking_code,
+              isCheckedIn: Boolean(p.is_checked_in),
+              checkedInAt: p.checked_in_at || null,
             });
-          } catch {
-            departureDateFormatted = schedule.departure_date;
-          }
-
-          const { data: bookings } = await (supabase.from("bookings") as any)
-            .select(`
-              id,
-              booking_code,
-              customer_name,
-              customer_whatsapp,
-              booking_passengers (
-                id,
-                full_name,
-                gender,
-                id_card_number,
-                phone_number,
-                emergency_contact,
-                special_notes,
-                is_checked_in,
-                checked_in_at
-              )
-            `)
-            .eq("schedule_id", safeScheduleId)
-            .eq("payment_status", "PAID")
-            .order("created_at", { ascending: true });
-
-          if (bookings && bookings.length > 0) {
-            const livePax: FlattenedPassenger[] = [];
-            let orderNum = 1;
-            for (const b of bookings) {
-              for (const p of b.booking_passengers || []) {
-                livePax.push({
-                  orderNumber: orderNum++,
-                  fullName: p.full_name,
-                  gender: p.gender === "MALE" ? "L" : p.gender === "FEMALE" ? "P" : "-",
-                  idCardNumber: p.id_card_number || "-",
-                  phoneNumber: p.phone_number || b.customer_whatsapp || "-",
-                  emergencyContact: p.emergency_contact || "-",
-                  specialNotes: p.special_notes || "-",
-                  bookingCode: b.booking_code,
-                  isCheckedIn: Boolean(p.is_checked_in),
-                  checkedInAt: p.checked_in_at || null,
-                });
-              }
-            }
-            if (livePax.length > 0) {
-              passengers = livePax;
-            }
           }
         }
       }
-    } catch {
-      // Mock fallback otomatis jika tidak ada koneksi database
     }
 
     const totalPax = passengers.length;
@@ -258,7 +153,7 @@ export async function GET(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MANIFES PENUMPANG - ${tripTitle} - ${departureDateFormatted}</title>
+  <title>MANIFES PENUMPANG - ${escapeHtml(tripTitle)} - ${escapeHtml(departureDateFormatted)}</title>
   <style>
     @page {
       size: A4 landscape;
@@ -499,13 +394,13 @@ export async function GET(
   <div class="sheet">
     <div class="kop">
       <div>
-        <div class="agency-name">${agentName}</div>
-        <div class="agency-sub">${agentAddress}</div>
-        <div class="agency-sub">Kontak Layanan: ${agentContact}</div>
+        <div class="agency-name">${escapeHtml(agentName)}</div>
+        <div class="agency-sub">${escapeHtml(agentAddress)}</div>
+        <div class="agency-sub">Kontak Layanan: ${escapeHtml(agentContact)}</div>
       </div>
       <div class="doc-badge">
         <div class="doc-title">MANIFES PENUMPANG</div>
-        <div class="doc-meta">BATCH ID: #${safeScheduleId.slice(0, 10).toUpperCase()}</div>
+        <div class="doc-meta">BATCH ID: #${escapeHtml(safeScheduleId.slice(0, 10).toUpperCase())}</div>
         <div class="doc-meta">Tanggal Cetak: ${new Date().toLocaleDateString("id-ID")}</div>
       </div>
     </div>
@@ -513,15 +408,15 @@ export async function GET(
     <div class="trip-info-grid">
       <div>
         <div class="info-label">Paket Wisata</div>
-        <div class="info-val">${tripTitle}</div>
+        <div class="info-val">${escapeHtml(tripTitle)}</div>
       </div>
       <div>
         <div class="info-label">Tanggal Keberangkatan</div>
-        <div class="info-val">${departureDateFormatted}</div>
+        <div class="info-val">${escapeHtml(departureDateFormatted)}</div>
       </div>
       <div>
         <div class="info-label">Titik Kumpul (Meeting Point)</div>
-        <div class="info-val">${meetingPoint}</div>
+        <div class="info-val">${escapeHtml(meetingPoint)}</div>
       </div>
       <div>
         <div class="info-label">Rekapitulasi Kehadiran</div>
@@ -549,13 +444,13 @@ export async function GET(
           .map(
             (p) => `<tr>
           <td class="text-center" style="font-weight: 700;">${p.orderNumber}</td>
-          <td style="font-weight: 600;">${p.fullName}</td>
-          <td class="text-center">${p.gender}</td>
-          <td style="font-family: monospace;">${p.idCardNumber}</td>
-          <td style="font-family: monospace;">${p.phoneNumber}</td>
-          <td>${p.emergencyContact}</td>
-          <td style="color: ${p.specialNotes !== "-" ? "#b91c1c" : "inherit"}; font-size: 9.5px;">${p.specialNotes}</td>
-          <td><code>${p.bookingCode}</code></td>
+          <td style="font-weight: 600;">${escapeHtml(p.fullName)}</td>
+          <td class="text-center">${escapeHtml(p.gender)}</td>
+          <td style="font-family: monospace;">${escapeHtml(p.idCardNumber)}</td>
+          <td style="font-family: monospace;">${escapeHtml(p.phoneNumber)}</td>
+          <td>${escapeHtml(p.emergencyContact)}</td>
+          <td style="color: ${p.specialNotes !== "-" ? "#b91c1c" : "inherit"}; font-size: 9.5px;">${escapeHtml(p.specialNotes)}</td>
+          <td><code>${escapeHtml(p.bookingCode)}</code></td>
           <td class="text-center">
             ${
               p.isCheckedIn

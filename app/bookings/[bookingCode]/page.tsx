@@ -4,7 +4,7 @@ import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { MaterialIcon } from "@/components/ui/icon";
 import { createClient } from "@/lib/supabase/client";
-import { findCatalogPackageByScheduleId } from "@/lib/catalog-data";
+import { SITE_CONFIG, buildCsWhatsappUrl } from "@/lib/config/site";
 
 function formatRupiah(amount: number): string {
   return "Rp " + amount.toLocaleString("id-ID");
@@ -48,27 +48,29 @@ export default function ETicketPage({
   const [isReviewSubmitted, setIsReviewSubmitted] = useState<boolean>(false);
 
   // Dynamic booking state
-  const [customerName, setCustomerName] = useState<string>("Tamu Nusabook");
-  const [customerEmail, setCustomerEmail] = useState<string>("tamu@nusabook.id");
-  const [customerWhatsapp, setCustomerWhatsapp] = useState<string>("+62 812-0000-0000");
-  const [tripTitle, setTripTitle] = useState<string>("Paket Wisata Nusantara");
-  const [operatorName, setOperatorName] = useState<string>("Pesona Merapi Adventure");
-  const [departureDate, setDepartureDate] = useState<string>("2026-10-18");
-  const [meetingPoint, setMeetingPoint] = useState<string>("Pintu Timur Stasiun KA Malang Kota Baru");
+  const [customerName, setCustomerName] = useState<string>("Memuat...");
+  const [customerEmail, setCustomerEmail] = useState<string>("-");
+  const [customerWhatsapp, setCustomerWhatsapp] = useState<string>("-");
+  const [tripTitle, setTripTitle] = useState<string>("Memuat paket wisata...");
+  const [operatorName, setOperatorName] = useState<string>("Mitra Nusabook");
+  const [departureDate, setDepartureDate] = useState<string>("");
+  const [meetingPoint, setMeetingPoint] = useState<string>("-");
   const [totalPax, setTotalPax] = useState<number>(1);
-  const [totalAmount, setTotalAmount] = useState<number>(500000);
-  const [paymentStatus, setPaymentStatus] = useState<string>("PAID");
+  const [totalAmount, setTotalAmount] = useState<number>(0);
+  const [paymentStatus, setPaymentStatus] = useState<string>("UNPAID");
+  const [statusLoaded, setStatusLoaded] = useState<boolean>(false);
   const [passengers, setPassengers] = useState<Array<{ full_name: string; id_card_number?: string | null }>>([]);
-  const [agentWhatsapp, setAgentWhatsapp] = useState<string>("6281388229100");
+  const [agentWhatsapp, setAgentWhatsapp] = useState<string>(SITE_CONFIG.csWhatsapp);
+  const [ticketCode, setTicketCode] = useState<string | null>(null);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
     async function loadBooking() {
       try {
         const supabase = createClient();
-        const { data: bData } = await supabase
-          .from("bookings")
-          .select("*, travel_agents(*), trip_schedules(*, tour_packages(*)), booking_passengers(*)")
+        const { data: bData } = await (supabase.from("bookings") as any)
+          .select("*, travel_agents(*), trip_schedules(*, tour_packages(*)), booking_passengers(*), e_tickets(*)")
           .eq("booking_code", bookingCode)
           .maybeSingle();
 
@@ -79,6 +81,10 @@ export default function ETicketPage({
           if (bData.total_pax) setTotalPax(Number(bData.total_pax));
           if (bData.total_amount) setTotalAmount(Number(bData.total_amount));
           if (bData.payment_status) setPaymentStatus(bData.payment_status);
+          const tRow = Array.isArray((bData as any).e_tickets)
+            ? (bData as any).e_tickets[0]
+            : (bData as any).e_tickets;
+          if (tRow?.ticket_code) setTicketCode(tRow.ticket_code);
 
           const pkg = (bData as any).trip_schedules?.tour_packages;
           if (pkg?.title) setTripTitle(pkg.title);
@@ -106,6 +112,7 @@ export default function ETicketPage({
               },
             ]);
           }
+          setStatusLoaded(true);
           return;
         }
       } catch {
@@ -114,7 +121,20 @@ export default function ETicketPage({
 
       if (isMounted) {
         try {
-          const res = await fetch(`/api/bookings/${bookingCode}`);
+          const urlToken =
+            typeof window !== "undefined"
+              ? new URLSearchParams(window.location.search).get("token") || ""
+              : "";
+          const tokenQuery = urlToken ? `?token=${encodeURIComponent(urlToken)}` : "";
+          const res = await fetch(`/api/bookings/${bookingCode}${tokenQuery}`, { cache: "no-store" });
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => null);
+            setAccessError(
+              errJson?.error ||
+                "Akses ke E-Tiket ditolak atau pesanan tidak ditemukan. Silakan buka dari tautan pembayaran Anda atau login ke akun."
+            );
+            return;
+          }
           if (res.ok) {
             const json = await res.json();
             const b = json.booking;
@@ -127,15 +147,14 @@ export default function ETicketPage({
               if (b.payment_status) setPaymentStatus(b.payment_status);
               if (b.tripTitle) setTripTitle(b.tripTitle);
 
-              if (b.schedule_id) {
-                const catalogMatch = findCatalogPackageByScheduleId(b.schedule_id);
-                if (catalogMatch) {
-                  setTripTitle(catalogMatch.pkg.title);
-                  setMeetingPoint(catalogMatch.pkg.meeting_point);
-                  setOperatorName(catalogMatch.pkg.agent.business_name);
-                  setAgentWhatsapp(catalogMatch.pkg.agent.whatsapp_number.replace(/\D/g, ""));
-                  setDepartureDate(catalogMatch.schedule.departureDate);
-                }
+              if (b.ticketCode) setTicketCode(b.ticketCode);
+              if (b.trip_schedules?.tour_packages?.title) setTripTitle(b.trip_schedules.tour_packages.title);
+              if (b.trip_schedules?.tour_packages?.meeting_point) setMeetingPoint(b.trip_schedules.tour_packages.meeting_point);
+              if (b.trip_schedules?.departure_date) setDepartureDate(b.trip_schedules.departure_date);
+              if (b.travel_agents?.business_name) setOperatorName(b.travel_agents.business_name);
+              if (b.travel_agents?.whatsapp_number) {
+                const cleanWa = String(b.travel_agents.whatsapp_number).replace(/\D/g, "");
+                if (cleanWa) setAgentWhatsapp(cleanWa);
               }
 
               if (b.passengers && Array.isArray(b.passengers) && b.passengers.length > 0) {
@@ -150,6 +169,8 @@ export default function ETicketPage({
           }
         } catch {
           // Keep current state
+        } finally {
+          if (isMounted) setStatusLoaded(true);
         }
       }
     }
@@ -170,7 +191,7 @@ export default function ETicketPage({
     }, 600);
   };
 
-  const cleanWaNumber = (customerWhatsapp || "").replace(/\D/g, "") || "6281234567890";
+  const cleanWaNumber = (customerWhatsapp || "").replace(/\D/g, "") || SITE_CONFIG.csWhatsapp;
     const whatsappUrl = `https://wa.me/${cleanWaNumber}?text=${encodeURIComponent(
     `Halo, berikut adalah bukti reservasi dan E-Tiket resmi Nusabook untuk kode booking: ${bookingCode}`
   )}`;
@@ -188,11 +209,7 @@ export default function ETicketPage({
         <div className="h-16 max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between">
           <div className="flex items-center gap-space-md">
             <Link className="flex items-center gap-space-sm" href="/">
-              <img
-                alt="Nusabook Brand Logo"
-                className="h-8 w-auto object-contain"
-                src="https://lh3.googleusercontent.com/aida/AEtjO1U3Dc9ujBNuM7mgSPnQReIZqJpbXFrgBa8_v7KkLAxGoGg-NCEjy4Aw-pYXp9CiKsNHmqpLEMF2TzdVBIjehkrvhOp1eK3eYIfA64704YK0SOXTQb6gBESs7Xo_FJmMnJpYGla99v_5KwfnRrPX3mOY81yQP8OnvPcRn6zitzBMcBKr14d077mBMYP9cT2gZ37ppBCN_acPq-kd6A4kNOGLXs6_FK5SnaikbZm8kopURdxI0y2YnoftJw"
-              />
+              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
               <span className="font-headline-sm text-headline-sm text-primary tracking-tight font-bold">
                 Nusabook
               </span>
@@ -301,6 +318,125 @@ export default function ETicketPage({
           </div>
 
           {/* Main Body Content */}
+          {!statusLoaded && !accessError ? (
+            <div className="max-w-3xl mx-auto px-6 lg:px-12 py-space-xl w-full">
+              <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-space-lg border border-outline-variant/30 animate-pulse space-y-4">
+                <div className="h-6 w-1/2 bg-slate-200 rounded" />
+                <div className="h-4 w-3/4 bg-slate-200 rounded" />
+                <div className="h-32 w-full bg-slate-100 rounded-xl" />
+              </div>
+            </div>
+          ) : accessError ? (
+            <div className="max-w-3xl mx-auto px-6 lg:px-12 py-space-xl w-full">
+              <div className="bg-surface-container-lowest rounded-2xl shadow-md p-space-lg border border-error/30 flex flex-col gap-space-md">
+                <div className="flex items-start gap-space-md">
+                  <div className="w-12 h-12 rounded-full bg-error-container text-on-error-container flex items-center justify-center shrink-0">
+                    <MaterialIcon name="lock" className="text-[28px]" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h2 className="font-headline-md text-headline-md text-primary font-bold">
+                      Akses E-Tiket Terproteksi
+                    </h2>
+                    <p className="font-body-regular text-body-regular text-on-surface-variant">
+                      {accessError}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <Link
+                    href="/account"
+                    className="inline-flex items-center gap-1.5 bg-primary text-on-primary px-space-md py-2.5 rounded-xl font-body-semibold font-bold"
+                  >
+                    <span>Masuk Akun Wisatawan</span>
+                  </Link>
+                  <Link
+                    href="/explore"
+                    className="inline-flex items-center gap-1.5 bg-surface-container-high text-primary px-space-md py-2.5 rounded-xl font-body-semibold font-bold"
+                  >
+                    <span>Kembali ke Explore</span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          ) : statusLoaded && paymentStatus !== "PAID" ? (
+            <div className="max-w-3xl mx-auto px-6 lg:px-12 py-space-xl w-full">
+              <div className="bg-surface-container-lowest rounded-2xl shadow-md p-space-lg border border-outline-variant/40 flex flex-col gap-space-md">
+                <div className="flex items-start gap-space-md">
+                  <div
+                    className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
+                      paymentStatus === "PAID_AFTER_EXPIRED"
+                        ? "bg-amber-50 text-amber-700"
+                        : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                          ? "bg-error-container text-on-error-container"
+                          : "bg-secondary-fixed text-secondary"
+                    }`}
+                  >
+                    <MaterialIcon
+                      name={
+                        paymentStatus === "PAID_AFTER_EXPIRED"
+                          ? "currency_exchange"
+                          : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                            ? "event_busy"
+                            : "schedule"
+                      }
+                      className="text-[28px]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="font-micro-badge text-micro-badge font-bold uppercase tracking-wider text-outline">
+                      Status Reservasi: {paymentStatus}
+                    </span>
+                    <h2 className="font-headline-md text-headline-md text-primary font-bold">
+                      {paymentStatus === "PAID_AFTER_EXPIRED"
+                        ? "Pembayaran Masuk Setelah Batas Waktu Habis"
+                        : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                          ? "Pesanan Kadaluarsa & Kuota Telah Dilepas"
+                          : "Menunggu Pelunasan Pembayaran"}
+                    </h2>
+                    <p className="font-body-regular text-body-regular text-on-surface-variant">
+                      {paymentStatus === "PAID_AFTER_EXPIRED"
+                        ? `Dana Anda untuk kode booking ${bookingCode} tercatat masuk setelah batas waktu QRIS 20 menit berakhir sehingga kursi telah dilepas kembali ke sistem. Tim Admin & Mitra akan memproses peninjauan penjadwalan ulang atau refund penuh.`
+                        : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                          ? `Batas waktu pembayaran untuk kode ${bookingCode} telah berakhir dan kuota kursi dilepas kembali agar dapat dipesan wisatawan lain. E-Tiket tidak diterbitkan.`
+                          : `E-Tiket resmi untuk kode ${bookingCode} hanya terbit otomatis setelah pembayaran lunas terverifikasi.`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-space-sm pt-2">
+                  {paymentStatus === "UNPAID" && (
+                    <Link
+                      href={`/bookings/${bookingCode}/payment`}
+                      className="inline-flex items-center gap-1.5 bg-secondary-container hover:bg-secondary text-on-secondary px-space-md py-2.5 rounded-xl font-body-semibold text-body-semibold font-bold shadow-sm transition-colors"
+                    >
+                      <MaterialIcon name="payments" className="text-[18px]" />
+                      <span>Lanjutkan Pembayaran</span>
+                    </Link>
+                  )}
+                  {paymentStatus === "PAID_AFTER_EXPIRED" && (
+                    <a
+                      href={`https://wa.me/${agentWhatsapp}?text=${encodeURIComponent(
+                        `Halo Admin/Mitra, pembayaran saya untuk kode booking ${bookingCode} berstatus PAID_AFTER_EXPIRED. Mohon bantu pengecekan refund atau penjadwalan ulang.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-space-md py-2.5 rounded-xl font-body-semibold text-body-semibold font-bold shadow-sm transition-colors"
+                    >
+                      <MaterialIcon name="chat" className="text-[18px]" />
+                      <span>Hubungi CS / Refund WhatsApp</span>
+                    </a>
+                  )}
+                  <Link
+                    href="/explore"
+                    className="inline-flex items-center gap-1.5 bg-surface-container-high hover:bg-surface-variant text-primary px-space-md py-2.5 rounded-xl font-body-semibold text-body-semibold font-bold transition-colors"
+                  >
+                    <MaterialIcon name="explore" className="text-[18px]" />
+                    <span>Cari Jadwal Wisata Lain</span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="max-w-7xl mx-auto px-6 lg:px-12 py-space-lg w-full flex flex-col gap-space-xl">
             {/* Section 1: Success Banner & Action Toolbar */}
             <div className="w-full bg-surface-container-lowest rounded-xl shadow-md p-space-md lg:p-space-lg flex flex-col lg:flex-row lg:items-center justify-between gap-space-md print:hidden">
@@ -313,6 +449,11 @@ export default function ETicketPage({
                     <h2 className="font-headline-md text-headline-md text-primary font-bold">
                       {paymentStatus === "PAID" ? "Pembayaran Berhasil & Reservasi Terkonfirmasi!" : "Reservasi Tiket Terdaftar"}
                     </h2>
+                    {ticketCode && (
+                      <span className="inline-flex items-center gap-1 bg-primary-fixed text-primary px-2.5 py-0.5 rounded-full font-mono text-xs font-bold">
+                        {ticketCode}
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1 bg-[#ecfdf5] text-[#059669] px-2 py-0.5 rounded-full font-micro-badge text-micro-badge font-bold">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
                       TERBIT OTOMATIS
@@ -358,6 +499,17 @@ export default function ETicketPage({
                 >
                   <MaterialIcon name="chat" className="text-[18px] text-[#059669]" />
                   <span>Kirim WhatsApp</span>
+                </a>
+                <a
+                  className="inline-flex items-center gap-1.5 bg-surface-container-low hover:bg-surface-container text-on-surface px-space-sm py-2 rounded-lg font-body-semibold text-body-semibold transition-colors font-bold cursor-pointer"
+                  href={buildCsWhatsappUrl(
+                    `Halo CS Nusabook, saya butuh bantuan untuk pesanan ${bookingCode} (${tripTitle}).`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MaterialIcon name="support_agent" className="text-[18px] text-primary" />
+                  <span>Bantuan CS</span>
                 </a>
                 <button
                   className="inline-flex items-center gap-1.5 bg-secondary-container hover:bg-secondary text-on-secondary px-space-md py-2 rounded-lg font-body-semibold text-body-semibold shadow-sm transition-colors font-bold cursor-pointer"
@@ -815,8 +967,8 @@ export default function ETicketPage({
                       </div>
                       <a
                         className="w-9 h-9 rounded-full bg-surface-container-high text-primary flex items-center justify-center hover:bg-surface-variant transition-colors"
-                        href="tel:628113006872"
-                        title="Telepon"
+                        href={`tel:+${SITE_CONFIG.csWhatsapp}`}
+                        title="Telepon CS"
                       >
                         <MaterialIcon name="phone_in_talk" className="text-[20px]" />
                       </a>
@@ -1076,6 +1228,7 @@ export default function ETicketPage({
               </div>
             </div>
           </div>
+          )}
         </div>
       </main>
 
@@ -1083,11 +1236,7 @@ export default function ETicketPage({
       <footer className="w-full bg-surface-container-low py-space-xl border-t border-slate-200 print:hidden">
         <div className="max-w-7xl mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-space-md text-on-surface-variant">
           <div className="flex items-center gap-space-sm">
-            <img
-              alt="Nusabook Brand Logo"
-              className="h-6 w-auto object-contain"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1U3Dc9ujBNuM7mgSPnQReIZqJpbXFrgBa8_v7KkLAxGoGg-NCEjy4Aw-pYXp9CiKsNHmqpLEMF2TzdVBIjehkrvhOp1eK3eYIfA64704YK0SOXTQb6gBESs7Xo_FJmMnJpYGla99v_5KwfnRrPX3mOY81yQP8OnvPcRn6zitzBMcBKr14d077mBMYP9cT2gZ37ppBCN_acPq-kd6A4kNOGLXs6_FK5SnaikbZm8kopURdxI0y2YnoftJw"
-            />
+            <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
             <span className="font-body-semibold text-body-semibold text-primary font-bold">
               Nusabook UMKM Pariwisata
             </span>

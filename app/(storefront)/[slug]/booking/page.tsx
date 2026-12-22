@@ -1,17 +1,16 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import { useRouter, useSearchParams, useParams } from "next/navigation";
 import Link from "next/link";
 import { MaterialIcon } from "@/components/ui/icon";
 import { createClient } from "@/lib/supabase/client";
-import { findCatalogPackageByScheduleId, findCatalogAgent, CATALOG_PACKAGES } from "@/lib/catalog-data";
+import { buildCsWhatsappUrl } from "@/lib/config/site";
 import {
   DEFAULT_DEMO_CUSTOMER,
   getCustomerSession,
   saveCustomerSession,
   getSavedTravelers,
-  addCustomerBooking,
   type CustomerProfileSession,
   type SavedTravelerItem,
 } from "@/lib/customer-session";
@@ -47,13 +46,18 @@ export default function BookingPage() {
 
   const [pickupLocation, setPickupLocation] = useState<string>("stasiun");
   const [hotelDetails, setHotelDetails] = useState<string>("");
-  const [paymentMethod, setPaymentMethod] = useState<string>("va");
+  const [paymentMethod, setPaymentMethod] = useState<string>("QRIS");
 
   const [countdownSeconds, setCountdownSeconds] = useState<number>(19 * 60 + 42);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [agreedToTerms, setAgreedToTerms] = useState<boolean>(false);
+  const [scheduleUnavailableReason, setScheduleUnavailableReason] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const isSubmittingRef = useRef<boolean>(false);
   const [isPending, startTransition] = useTransition();
 
   const [tripTitle, setTripTitle] = useState<string>("Memuat paket wisata...");
+  const [tripThumbnailUrl, setTripThumbnailUrl] = useState<string>("/images/trips/bromo-sunrise.jpg");
   const [pricePerPax, setPricePerPax] = useState<number>(250000);
   const [departureDateText, setDepartureDateText] = useState<string>("Sesuai Jadwal Pilihan");
   const [agentBusinessName, setAgentBusinessName] = useState<string>("Mitra Travel Nusabook");
@@ -84,6 +88,7 @@ export default function BookingPage() {
   }, []);
 
   const handleApplyDemoCustomer = () => {
+    if (process.env.NODE_ENV === "production") return;
     saveCustomerSession(DEFAULT_DEMO_CUSTOMER);
     const travelersList = getSavedTravelers();
     setLoggedCustomer(DEFAULT_DEMO_CUSTOMER);
@@ -124,30 +129,38 @@ export default function BookingPage() {
     });
   };
 
-  // Fetch real trip schedule & package details
+  // Fetch real trip schedule & package details strictly from PostgreSQL
   useEffect(() => {
     let isMounted = true;
     async function fetchTripDetails() {
       try {
         const supabase = createClient();
-        let query = supabase
-          .from("trip_schedules")
-          .select("*, tour_packages(*, travel_agents(*))");
+        let query = (supabase.from("trip_schedules") as any)
+          .select("*, tour_packages!inner(*, travel_agents!inner(*))")
+          .is("deleted_at", null)
+          .is("tour_packages.deleted_at", null);
 
         if (scheduleId && scheduleId !== "sched-1") {
           query = query.eq("id", scheduleId);
         } else {
-          query = query.eq("status", "OPEN").order("departure_date", { ascending: true }).limit(1);
+          query = query
+            .eq("tour_packages.travel_agents.slug", slug)
+            .eq("status", "OPEN")
+            .order("departure_date", { ascending: true })
+            .limit(1);
         }
 
-        const { data: scheduleData } = await query.maybeSingle();
+        const { data: scheduleData, error } = await query.maybeSingle();
 
-        if (scheduleData && isMounted) {
+        if (!error && scheduleData && isMounted) {
           const pkg = (scheduleData as any).tour_packages;
           const agent = pkg?.travel_agents;
 
           if (pkg?.title) {
             setTripTitle(pkg.title);
+          }
+          if (pkg?.thumbnail_url && !String(pkg.thumbnail_url).includes("unsplash.com")) {
+            setTripThumbnailUrl(pkg.thumbnail_url);
           }
           if (pkg?.meeting_point) {
             setMeetingPoint(pkg.meeting_point);
@@ -158,6 +171,23 @@ export default function BookingPage() {
           if (scheduleData.price_per_pax) {
             setPricePerPax(Number(scheduleData.price_per_pax));
           }
+          const dbTotal = Number((scheduleData as any).total_quota || 0);
+          const dbReserved = Number((scheduleData as any).reserved_quota || 0);
+          const dbBooked = Number((scheduleData as any).booked_quota || 0);
+          const dbRemaining = Math.max(0, dbTotal - dbReserved - dbBooked);
+          const todayJakarta = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          const depDateStr = String(scheduleData.departure_date || "").slice(0, 10);
+
+          if ((scheduleData as any).status && (scheduleData as any).status !== "OPEN") {
+            setScheduleUnavailableReason("Jadwal keberangkatan ini sudah ditutup atau penuh.");
+          } else if (depDateStr && depDateStr < todayJakarta) {
+            setScheduleUnavailableReason("Tanggal keberangkatan untuk jadwal ini sudah terlewat.");
+          } else if (dbTotal > 0 && dbRemaining < pax) {
+            setScheduleUnavailableReason(`Sisa kursi tidak mencukupi (tersedia ${dbRemaining} kursi).`);
+          } else {
+            setScheduleUnavailableReason(null);
+          }
+
           if (scheduleData.departure_date) {
             const dateObj = new Date(scheduleData.departure_date);
             if (!isNaN(dateObj.getTime())) {
@@ -174,45 +204,14 @@ export default function BookingPage() {
           return;
         }
       } catch {
-        // Fallback to catalog data
+        // Handled below
       }
 
       if (isMounted) {
-        // 1. Try finding by scheduleId
-        const matchBySchedule = findCatalogPackageByScheduleId(scheduleId);
-        if (matchBySchedule) {
-          setTripTitle(matchBySchedule.pkg.title);
-          setMeetingPoint(matchBySchedule.pkg.meeting_point);
-          setAgentBusinessName(matchBySchedule.pkg.agent.business_name);
-          setPricePerPax(matchBySchedule.schedule.pricePerPax || matchBySchedule.pkg.pricePerPax);
-          setDepartureDateText(matchBySchedule.schedule.dateText);
-          return;
-        }
-
-        // 2. Try finding by trip param in url
-        const tripParam = searchParams.get("trip");
-        if (tripParam) {
-          const matchByTrip = CATALOG_PACKAGES.find((p) => p.slug === tripParam);
-          if (matchByTrip) {
-            setTripTitle(matchByTrip.title);
-            setMeetingPoint(matchByTrip.meeting_point);
-            setAgentBusinessName(matchByTrip.agent.business_name);
-            setPricePerPax(matchByTrip.schedules[0]?.pricePerPax || matchByTrip.pricePerPax);
-            setDepartureDateText(matchByTrip.schedules[0]?.dateText || "Sesuai Jadwal");
-            return;
-          }
-        }
-
-        // 3. Fallback by agent slug
-        const agentCatalog = findCatalogAgent(slug);
-        if (agentCatalog && agentCatalog.packages.length > 0) {
-          const pkg = agentCatalog.packages[0];
-          setTripTitle(pkg.title);
-          setMeetingPoint(pkg.meeting_point);
-          setAgentBusinessName(agentCatalog.business_name);
-          setPricePerPax(pkg.schedules[0]?.pricePerPax || pkg.pricePerPax);
-          setDepartureDateText(pkg.schedules[0]?.dateText || "Sesuai Jadwal");
-        }
+        setTripTitle("Jadwal Tidak Ditemukan");
+        setScheduleUnavailableReason(
+          "Jadwal keberangkatan tidak ditemukan di database atau sudah tidak aktif."
+        );
       }
     }
 
@@ -220,7 +219,7 @@ export default function BookingPage() {
     return () => {
       isMounted = false;
     };
-  }, [scheduleId, slug]);
+  }, [scheduleId, slug, pax]);
 
   // Adjust passengers list length if pax changes
   useEffect(() => {
@@ -285,7 +284,16 @@ export default function BookingPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isSubmitting || isPending) {
+      return;
+    }
+
     setErrorMsg(null);
+
+    if (scheduleUnavailableReason) {
+      setErrorMsg(scheduleUnavailableReason);
+      return;
+    }
 
     if (!customerName || !customerEmail || !customerWhatsapp) {
       setErrorMsg("Mohon lengkapi seluruh data kontak pemesan.");
@@ -312,11 +320,56 @@ export default function BookingPage() {
       }
     }
 
+    if (!agreedToTerms) {
+      setErrorMsg(
+        "Mohon setujui Syarat & Ketentuan, Kebijakan Privasi, dan Kebijakan Refund sebelum melanjutkan."
+      );
+      return;
+    }
+
+    const previewBase = pax * pricePerPax;
+    const previewDiscountRate = pax >= 5 ? 0.1 : pax >= 3 ? 0.05 : 0;
+    const previewTotal = previewBase - Math.round(previewBase * previewDiscountRate);
+    if (paymentMethod === "QRIS" && previewTotal > 10_000_000) {
+      setErrorMsg(
+        "Nominal tagihan melebihi batas maksimal transaksi QRIS (Rp 10.000.000). Silakan pilih Virtual Account Bank."
+      );
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+
+    const paxSig = passengers.map((p) => `${p.fullName.trim()}:${p.idCardNumber.trim()}`).join("|");
+    const payloadFingerprint = `${scheduleId}_${pax}_${paymentMethod}_${customerEmail.trim()}_${paxSig}`;
+    const idemStorageKey = `nusabook_idem_${scheduleId}_${pax}`;
+    const fpStorageKey = `${idemStorageKey}_fp`;
+    let idempotencyKey = "";
+    try {
+      const savedFp = sessionStorage.getItem(fpStorageKey);
+      const savedKey = sessionStorage.getItem(idemStorageKey);
+      if (savedFp === payloadFingerprint && savedKey) {
+        idempotencyKey = savedKey;
+      } else {
+        idempotencyKey =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        sessionStorage.setItem(idemStorageKey, idempotencyKey);
+        sessionStorage.setItem(fpStorageKey, payloadFingerprint);
+      }
+    } catch {
+      idempotencyKey = `idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
     startTransition(async () => {
       try {
         const response = await fetch("/api/bookings", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key": idempotencyKey,
+          },
           body: JSON.stringify({
             scheduleId,
             customerId: loggedCustomer?.id || null,
@@ -325,37 +378,33 @@ export default function BookingPage() {
             customerWhatsapp,
             pax,
             passengers,
-            tripTitle,
-            pricePerPax,
             pickupLocation: pickupLocation === "hotel" ? `Hotel: ${hotelDetails}` : pickupLocation,
             paymentMethod,
+            idempotencyKey,
           }),
         });
 
         const data = await response.json();
 
         if (!response.ok) {
+          if (response.status >= 400 && response.status < 500) {
+            try {
+              sessionStorage.removeItem(idemStorageKey);
+            } catch {
+              // ignore storage error
+            }
+          }
           setErrorMsg(data.error || "Gagal memproses reservasi.");
+          isSubmittingRef.current = false;
+          setIsSubmitting(false);
           return;
         }
-
-        addCustomerBooking({
-          bookingCode: data.bookingCode,
-          tripTitle,
-          operatorName: agentBusinessName,
-          departureDate: departureDateText,
-          meetingPoint: meetingPoint || "Titik Kumpul Utama",
-          totalPax: pax,
-          totalAmount: pax * pricePerPax,
-          paymentStatus: "UNPAID",
-          agentSlug: slug,
-          packageSlug: searchParams.get("trip") || "sunrise-lava-tour-merapi",
-          createdAt: new Date().toISOString(),
-        });
 
         router.push(data.redirectUrl || `/bookings/${data.bookingCode}/payment`);
       } catch {
         setErrorMsg("Terjadi gangguan koneksi. Silakan coba kembali.");
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
       }
     });
   };
@@ -365,18 +414,20 @@ export default function BookingPage() {
   const groupDiscountAmount = Math.round(baseSubtotal * (groupDiscountPercent / 100));
   const subtotal = baseSubtotal - groupDiscountAmount;
 
+  useEffect(() => {
+    if (subtotal > 10_000_000 && paymentMethod === "QRIS") {
+      setPaymentMethod("BCAVA");
+    }
+  }, [subtotal, paymentMethod]);
+
   return (
-    <div className="bg-background font-body-regular text-on-surface antialiased min-h-screen flex flex-col">
+    <div className="bg-background font-body-regular text-on-surface antialiased min-h-screen flex flex-col overflow-x-hidden">
       {/* HEADER */}
       <header className="fixed top-0 w-full z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
         <div className="h-16 max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between">
           <div className="flex items-center gap-space-md">
             <Link className="flex items-center gap-space-sm" href="/">
-              <img
-                alt="Nusabook Brand Logo"
-                className="h-8 w-auto object-contain"
-                src="https://lh3.googleusercontent.com/aida/AEtjO1U3Dc9ujBNuM7mgSPnQReIZqJpbXFrgBa8_v7KkLAxGoGg-NCEjy4Aw-pYXp9CiKsNHmqpLEMF2TzdVBIjehkrvhOp1eK3eYIfA64704YK0SOXTQb6gBESs7Xo_FJmMnJpYGla99v_5KwfnRrPX3mOY81yQP8OnvPcRn6zitzBMcBKr14d077mBMYP9cT2gZ37ppBCN_acPq-kd6A4kNOGLXs6_FK5SnaikbZm8kopURdxI0y2YnoftJw"
-              />
+              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
               <span className="font-headline-sm text-headline-sm text-primary tracking-tight font-bold">
                 Nusabook
               </span>
@@ -408,19 +459,22 @@ export default function BookingPage() {
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
               </button>
             </div>
-            <div className="flex items-center gap-space-sm pl-space-xs">
-              <img
-                alt="Profile"
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-surface-container-high"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuA9zORNB2FPjTW_H98NevCLhXNTN4IUGGfqvD1zb38cqGydAcZU48wcSbV80amSRL8i_DH5E_ANNVnRQ5hVC780G4txUSnM5zYnxX59hHqUPbG3q8hLDgzB6qU6VW4G70E7kwTaZw6RRGkbhYqovfRas5W09tau4zjA7iNaXZYFS4CyUgS1b3lrz0k4sEZJJs6OHpCHs4aMJEIYyIb_CIvpLbu2PnKxrjhPx8uzaQ5vlH1GX4IaRks"
-              />
+            <Link
+              href={loggedCustomer ? "/account" : "/login"}
+              className="flex items-center gap-space-sm pl-space-xs hover:opacity-90 transition-opacity"
+            >
+              <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
+                {(loggedCustomer?.fullName || customerName || "W").charAt(0).toUpperCase()}
+              </div>
               <div className="hidden md:flex flex-col text-left">
                 <span className="font-body-semibold text-body-semibold text-on-surface leading-tight font-bold">
-                  Bambang Pamungkas
+                  {loggedCustomer?.fullName || customerName || "Tamu Nusabook"}
                 </span>
-                <span className="font-caption text-caption text-outline">Pesona Nusantara</span>
+                <span className="font-caption text-caption text-outline truncate max-w-[140px]">
+                  {agentBusinessName}
+                </span>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
       </header>
@@ -505,11 +559,11 @@ export default function BookingPage() {
           </div>
 
           {/* Error Banner */}
-          {errorMsg && (
+          {(errorMsg || scheduleUnavailableReason) && (
             <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-6 w-full">
               <div className="p-4 rounded-xl bg-error-container text-on-error-container text-body-semibold flex items-center gap-2">
                 <MaterialIcon name="error" className="text-[20px]" />
-                <span>{errorMsg}</span>
+                <span>{errorMsg || scheduleUnavailableReason}</span>
               </div>
             </div>
           )}
@@ -568,14 +622,16 @@ export default function BookingPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={handleApplyDemoCustomer}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary-fixed/50 hover:bg-secondary-fixed text-secondary text-xs font-bold cursor-pointer"
-                        >
-                          <MaterialIcon name="bolt" className="text-sm" />
-                          <span>Auto-Fill Akun Pelanggan</span>
-                        </button>
+                        {process.env.NODE_ENV !== "production" && (
+                          <button
+                            type="button"
+                            onClick={handleApplyDemoCustomer}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary-fixed/50 hover:bg-secondary-fixed text-secondary text-xs font-bold cursor-pointer"
+                          >
+                            <MaterialIcon name="bolt" className="text-sm" />
+                            <span>Auto-Fill Akun Pelanggan</span>
+                          </button>
+                        )}
                         <Link
                           href={`/login?role=customer&redirect=${encodeURIComponent(`/${slug}/booking?scheduleId=${scheduleId}&pax=${pax}`)}`}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold"
@@ -994,10 +1050,59 @@ export default function BookingPage() {
 
                   <div className="space-y-space-sm">
                     {/* Option 1: Virtual Account */}
+                    {/* Option 1: QRIS Instan */}
                     <div
-                      onClick={() => setPaymentMethod("va")}
+                      onClick={() => {
+                        if (subtotal <= 10_000_000) setPaymentMethod("QRIS");
+                      }}
+                      className={`p-space-md rounded-xl transition-all border ${
+                        subtotal > 10_000_000
+                          ? "bg-surface-container-low border-amber-200 opacity-75 cursor-not-allowed"
+                          : paymentMethod === "QRIS"
+                            ? "bg-surface-container-low border-primary cursor-pointer"
+                            : "bg-surface-container hover:bg-surface-container-low border-transparent cursor-pointer"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-space-md">
+                          <input
+                            checked={paymentMethod === "QRIS"}
+                            disabled={subtotal > 10_000_000}
+                            onChange={() => setPaymentMethod("QRIS")}
+                            className="w-4 h-4 text-primary accent-primary cursor-pointer disabled:cursor-not-allowed"
+                            id="pay-qris"
+                            name="payment-method"
+                            type="radio"
+                          />
+                          <label
+                            className={subtotal > 10_000_000 ? "cursor-not-allowed" : "cursor-pointer"}
+                            htmlFor="pay-qris"
+                          >
+                            <span className="font-body-semibold text-body-semibold text-on-surface block font-bold">
+                              QRIS Nasional (Instan)
+                            </span>
+                            <span className="font-caption text-caption text-outline">
+                              {subtotal > 10_000_000
+                                ? "Tidak tersedia untuk nominal di atas Rp 10.000.000. Gunakan Virtual Account Bank."
+                                : "Scan pakai e-wallet atau mobile banking (maks. Rp 10.000.000)"}
+                            </span>
+                          </label>
+                        </div>
+                        <span className="font-micro-badge text-micro-badge font-bold px-2 py-0.5 rounded bg-primary-fixed text-primary uppercase shrink-0">
+                          Rekomendasi
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Option 2: Virtual Account Bank (BCA / Mandiri / BNI / BRI) */}
+                    <div
+                      onClick={() => {
+                        if (!["BCAVA", "MANDIRIVA", "BNIVA", "BRIVA"].includes(paymentMethod)) {
+                          setPaymentMethod("BCAVA");
+                        }
+                      }}
                       className={`p-space-md rounded-xl cursor-pointer transition-all border ${
-                        paymentMethod === "va"
+                        ["BCAVA", "MANDIRIVA", "BNIVA", "BRIVA"].includes(paymentMethod)
                           ? "bg-surface-container-low border-primary"
                           : "bg-surface-container hover:bg-surface-container-low border-transparent"
                       }`}
@@ -1005,8 +1110,8 @@ export default function BookingPage() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-space-md">
                           <input
-                            checked={paymentMethod === "va"}
-                            onChange={() => setPaymentMethod("va")}
+                            checked={["BCAVA", "MANDIRIVA", "BNIVA", "BRIVA"].includes(paymentMethod)}
+                            onChange={() => setPaymentMethod("BCAVA")}
                             className="w-4 h-4 text-primary accent-primary cursor-pointer"
                             id="pay-va"
                             name="payment-method"
@@ -1014,94 +1119,38 @@ export default function BookingPage() {
                           />
                           <label className="cursor-pointer" htmlFor="pay-va">
                             <span className="font-body-semibold text-body-semibold text-on-surface block font-bold">
-                              Virtual Account Bank
+                              Virtual Account Bank (Otomatis)
                             </span>
                             <span className="font-caption text-caption text-outline">
-                              Pilih bank untuk pembayaran
+                              Pilih bank penerbit Virtual Account
                             </span>
                           </label>
                         </div>
-                        <span className="font-micro-badge text-micro-badge font-bold px-2 py-0.5 rounded bg-primary-fixed text-primary uppercase">
-                          Rekomendasi
-                        </span>
+                        <MaterialIcon name="account_balance" className="text-[20px] text-outline shrink-0" />
                       </div>
-                      <div className="mt-space-md pl-7 grid grid-cols-4 gap-space-xs">
-                        <div className="bg-surface-container-lowest p-2 rounded-lg text-center font-caption text-caption font-bold text-primary shadow-xs">
-                          BCA VA
-                        </div>
-                        <div className="bg-surface-container-lowest p-2 rounded-lg text-center font-caption text-caption font-bold text-primary shadow-xs">
-                          MANDIRI
-                        </div>
-                        <div className="bg-surface-container-lowest p-2 rounded-lg text-center font-caption text-caption font-bold text-primary shadow-xs">
-                          BNI VA
-                        </div>
-                        <div className="bg-surface-container-lowest p-2 rounded-lg text-center font-caption text-caption font-bold text-primary shadow-xs">
-                          BRI VA
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Option 2: QRIS Instan */}
-                    <div
-                      onClick={() => setPaymentMethod("qris")}
-                      className={`p-space-md rounded-xl cursor-pointer transition-all border ${
-                        paymentMethod === "qris"
-                          ? "bg-surface-container-low border-primary"
-                          : "bg-surface-container hover:bg-surface-container-low border-transparent"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-space-md">
-                          <input
-                            checked={paymentMethod === "qris"}
-                            onChange={() => setPaymentMethod("qris")}
-                            className="w-4 h-4 text-primary accent-primary cursor-pointer"
-                            id="pay-qris"
-                            name="payment-method"
-                            type="radio"
-                          />
-                          <label className="cursor-pointer" htmlFor="pay-qris">
-                            <span className="font-body-semibold text-body-semibold text-on-surface block font-bold">
-                              QRIS
-                            </span>
-                            <span className="font-caption text-caption text-outline">
-                              Scan pakai aplikasi bank atau e-wallet
-                            </span>
-                          </label>
-                        </div>
-                        <MaterialIcon name="qr_code_scanner" className="text-[20px] text-outline" />
-                      </div>
-                    </div>
-
-                    {/* Option 3: Kartu Kredit / Debit Online */}
-                    <div
-                      onClick={() => setPaymentMethod("cc")}
-                      className={`p-space-md rounded-xl cursor-pointer transition-all border ${
-                        paymentMethod === "cc"
-                          ? "bg-surface-container-low border-primary"
-                          : "bg-surface-container hover:bg-surface-container-low border-transparent"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-space-md">
-                          <input
-                            checked={paymentMethod === "cc"}
-                            onChange={() => setPaymentMethod("cc")}
-                            className="w-4 h-4 text-primary accent-primary cursor-pointer"
-                            id="pay-cc"
-                            name="payment-method"
-                            type="radio"
-                          />
-                          <label className="cursor-pointer" htmlFor="pay-cc">
-                            <span className="font-body-semibold text-body-semibold text-on-surface block font-bold">
-                              Kartu Kredit / Debit
-                            </span>
-                            <span className="font-caption text-caption text-outline">
-                              Visa, Mastercard, JCB
-                            </span>
-                          </label>
-                        </div>
-                        <MaterialIcon name="credit_card" className="text-[20px] text-outline" />
+                      <div className="mt-space-md pl-7 grid grid-cols-2 sm:grid-cols-4 gap-space-xs">
+                        {[
+                          { id: "BCAVA", label: "BCA VA" },
+                          { id: "MANDIRIVA", label: "MANDIRI" },
+                          { id: "BNIVA", label: "BNI VA" },
+                          { id: "BRIVA", label: "BRI VA" },
+                        ].map((bank) => (
+                          <button
+                            key={bank.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPaymentMethod(bank.id);
+                            }}
+                            className={`p-2 rounded-lg text-center font-caption text-caption font-bold shadow-xs cursor-pointer border transition-colors ${
+                              paymentMethod === bank.id
+                                ? "bg-primary text-on-primary border-primary"
+                                : "bg-surface-container-lowest text-primary border-transparent hover:border-primary/40"
+                            }`}
+                          >
+                            {bank.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -1120,8 +1169,14 @@ export default function BookingPage() {
                   <div className="flex gap-space-md mb-space-md">
                     <img
                       className="w-20 h-20 rounded-xl object-cover shrink-0 shadow-xs"
-                      alt="Mount Bromo active crater"
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuDDmkLJizAb27p16NLtWKjfRcusg6nTqC8cmWTMOoT32cP2W9bII51cYaG9zodmHvVH_Mj1zuFbl1W572c7MLA4lA07C8Gf_N15NuwIP8HjeVe9ZXWko-FMDDhUui40UFVBpun0CAjRItCBKb5bjvSNs4r1uus6SoD36gVZcj0GlybRYaqo5IipRWfIhKmoHAiBkenCUmBRNReFMkjLNEB1VfEdAzx9LDH4pMIQrkhjxFPIswPR_Dc"
+                      alt={tripTitle}
+                      src={tripThumbnailUrl}
+                      onError={(e) => {
+                        if (!e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = "1";
+                          e.currentTarget.src = "/images/trips/bromo-sunrise.jpg";
+                        }
+                      }}
                     />
                     <div className="flex flex-col justify-center min-w-0">
                       <h4 className="font-body-semibold text-body-semibold text-on-surface leading-snug truncate font-bold">
@@ -1210,26 +1265,51 @@ export default function BookingPage() {
                   </div>
 
 
+                  {/* Persetujuan Legal */}
+                  <label className="flex items-start gap-2.5 p-space-sm rounded-lg bg-surface-container-low/70 cursor-pointer mb-space-sm">
+                    <input
+                      type="checkbox"
+                      checked={agreedToTerms}
+                      onChange={(e) => setAgreedToTerms(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 rounded text-primary accent-primary cursor-pointer shrink-0"
+                    />
+                    <span className="font-caption text-caption text-on-surface-variant leading-snug">
+                      Saya menyetujui{" "}
+                      <Link href="/syarat-ketentuan" target="_blank" className="text-primary font-bold underline">
+                        Syarat &amp; Ketentuan
+                      </Link>
+                      ,{" "}
+                      <Link href="/kebijakan-privasi" target="_blank" className="text-primary font-bold underline">
+                        Kebijakan Privasi
+                      </Link>
+                      , dan{" "}
+                      <Link href="/kebijakan-refund" target="_blank" className="text-primary font-bold underline">
+                        Kebijakan Pembatalan / Refund
+                      </Link>
+                      .
+                    </span>
+                  </label>
+
                   {/* Big Action CTA Button */}
                   <button
-                    disabled={isPending}
+                    disabled={isPending || Boolean(scheduleUnavailableReason)}
                     type="submit"
                     className="w-full py-3.5 px-space-md rounded-xl bg-secondary-container text-on-secondary font-body-semibold text-body-semibold shadow-md hover:bg-secondary transition-all flex items-center justify-center gap-space-sm font-bold disabled:opacity-50 cursor-pointer"
                   >
                     <span>{isPending ? "Memproses Kunci Kuota..." : "Lanjut ke Pembayaran Aman"}</span>
                     <MaterialIcon name="arrow_forward" className="text-[20px]" />
                   </button>
-                  <p className="font-caption text-caption text-outline text-center mt-space-sm leading-tight">
-                    Dengan melanjutkan, Anda menyetujui{" "}
-                    <span className="text-primary font-semibold">
-                      Syarat &amp; Ketentuan Layanan
-                    </span>{" "}
-                    serta perlindungan privasi data peserta sesuai UU PDP No. 27/2022.
-                  </p>
                 </div>
 
                 {/* Help Desk Assistance */}
-                <div className="bg-surface-container-low rounded-xl p-space-md flex items-center gap-space-md">
+                <a
+                  href={buildCsWhatsappUrl(
+                    `Halo CS Nusabook, saya butuh bantuan saat checkout paket ${tripTitle}.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-surface-container-low hover:bg-surface-container rounded-xl p-space-md flex items-center gap-space-md transition-colors"
+                >
                   <div className="w-10 h-10 rounded-full bg-surface-container-lowest text-primary flex items-center justify-center shadow-xs shrink-0">
                     <MaterialIcon name="support_agent" className="text-[22px]" />
                   </div>
@@ -1238,10 +1318,10 @@ export default function BookingPage() {
                       Butuh Bantuan Reservasi?
                     </span>
                     <span className="font-caption text-caption text-outline">
-                      Hubungi Tim Concierge Nusabook via WhatsApp (Respon &lt; 2 menit)
+                      Chat WhatsApp CS Resmi Nusabook (Respon Cepat)
                     </span>
                   </div>
-                </div>
+                </a>
               </div>
             </div>
           </div>
@@ -1273,11 +1353,7 @@ export default function BookingPage() {
       <footer className="w-full bg-surface-container-low py-space-xl border-t border-slate-200">
         <div className="max-w-7xl mx-auto px-6 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-space-md text-on-surface-variant">
           <div className="flex items-center gap-space-sm">
-            <img
-              alt="Nusabook Brand Logo"
-              className="h-6 w-auto object-contain"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1U3Dc9ujBNuM7mgSPnQReIZqJpbXFrgBa8_v7KkLAxGoGg-NCEjy4Aw-pYXp9CiKsNHmqpLEMF2TzdVBIjehkrvhOp1eK3eYIfA64704YK0SOXTQb6gBESs7Xo_FJmMnJpYGla99v_5KwfnRrPX3mOY81yQP8OnvPcRn6zitzBMcBKr14d077mBMYP9cT2gZ37ppBCN_acPq-kd6A4kNOGLXs6_FK5SnaikbZm8kopURdxI0y2YnoftJw"
-            />
+            <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-lg shadow-xs">N</div>
             <span className="font-body-semibold text-body-semibold text-primary font-bold">
               Nusabook UMKM Pariwisata
             </span>

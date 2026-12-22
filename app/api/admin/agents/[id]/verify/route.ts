@@ -1,26 +1,22 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
+import { requireSuperAdmin } from "@/lib/auth/guards";
 
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const guard = await requireSuperAdmin();
+    if (!guard.ok) return guard.response;
+
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
     const verified = body.verified !== undefined ? Boolean(body.verified) : true;
     const notes = body.notes || "Diverifikasi oleh Super Admin Platform";
 
-    // Cek otorisasi superadmin dari header x-user-role atau session
-    const roleHeader = req.headers.get("x-user-role");
-    if (roleHeader && roleHeader !== "superadmin") {
-      return NextResponse.json(
-        { success: false, error: "Akses ditolak: Hanya Super Admin yang berwenang" },
-        { status: 403 }
-      );
-    }
-
-    const supabase = await createClient();
+    const supabase = hasServiceRoleKey() ? createAdminClient() : await createClient();
     const { data, error } = (await supabase
       .from("travel_agents")
       .update({

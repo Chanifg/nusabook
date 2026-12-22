@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
+import { SITE_CONFIG } from "@/lib/config/site";
 
 export interface ScheduleOption {
   id: string;
@@ -14,6 +15,21 @@ export interface ScheduleOption {
   statusBadge: string;
   isSoldOut: boolean;
   pricePerPax: number;
+}
+
+export interface PackageReviewItem {
+  id: string;
+  reviewer_name: string;
+  reviewer_city?: string | null;
+  rating: number;
+  comment: string;
+  travel_date?: string | null;
+}
+
+export interface PackageFaqItem {
+  id: string;
+  question: string;
+  answer: string;
 }
 
 export interface PackageDetailViewProps {
@@ -43,131 +59,42 @@ export interface PackageDetailViewProps {
     gallery_urls?: string[] | null;
   };
   schedules: ScheduleOption[];
+  reviews?: PackageReviewItem[];
+  faqs?: PackageFaqItem[];
 }
 
-
-function getDefaultThumbnail(slug: string, packageSlug: string, title: string): string {
-  const text = (slug + " " + packageSlug + " " + title).toLowerCase();
-  if (text.includes("merapi")) {
-    return "https://images.unsplash.com/photo-1704288038005-d64b6cbbd569?auto=format&fit=crop&w=1200&q=80";
+function getLocalFallbackImage(slug: string, packageSlug: string, title: string): string {
+  const text = `${slug} ${packageSlug} ${title}`.toLowerCase();
+  if (text.includes("merapi")) return "/images/trips/merapi-jeep-lava.jpg";
+  if (text.includes("borobudur")) return "/images/trips/borobudur-merapi.jpg";
+  if (text.includes("bromo")) return "/images/trips/bromo-sunrise.jpg";
+  if (text.includes("komodo") || text.includes("labuan") || text.includes("bajo") || text.includes("padar")) {
+    return "/images/trips/labuan-bajo-padar.jpg";
   }
-  if (text.includes("borobudur")) {
-    return "https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=1200&q=80";
-  }
-  if (text.includes("bromo")) {
-    return "https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=1200&q=80";
-  }
-  if (text.includes("komodo") || text.includes("labuan") || text.includes("bajo") || text.includes("phinisi")) {
-    return "https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=1200&q=80";
-  }
-  if (text.includes("ijen")) {
-    return "https://images.unsplash.com/photo-1516426122078-c23e76319801?auto=format&fit=crop&w=1200&q=80";
-  }
-  if (text.includes("karimunjawa") || text.includes("karimun")) {
-    return "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80";
-  }
-  if (text.includes("dieng")) {
-    return "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80";
-  }
-  if (text.includes("derawan") || text.includes("maratua")) {
-    return "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80";
-  }
-  return "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80";
+  if (text.includes("ijen")) return "/images/trips/kawah-ijen-bluefire.jpg";
+  if (text.includes("karimun")) return "/images/trips/karimunjawa-snorkeling.jpg";
+  if (text.includes("dieng") || text.includes("sikunir")) return "/images/trips/dieng-sikunir.jpg";
+  if (text.includes("penida") || text.includes("kelingking")) return "/images/trips/nusa-penida-kelingking.jpg";
+  if (text.includes("ubud") || text.includes("tegalalang")) return "/images/trips/ubud-tegalalang.jpg";
+  if (text.includes("derawan") || text.includes("maratua")) return "/images/trips/derawan-maratua.jpg";
+  return "/images/trips/bromo-sunrise.jpg";
 }
 
-function getDestinationGallery(slug: string, packageSlug: string, title: string) {
-  const text = (slug + " " + packageSlug + " " + title).toLowerCase();
-  if (text.includes("merapi")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1704288038005-d64b6cbbd569?auto=format&fit=crop&w=800&q=80", label: "Puncak Gunung Merapi" },
-      { url: "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=800&q=80", label: "Armada Jeep 4x4 Offroad" },
-      { url: "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80", label: "Panorama Kaliurang" },
-      { url: "https://images.unsplash.com/photo-1544644181-1484b3fdfc62?auto=format&fit=crop&w=800&q=80", label: "Manuver Air Kali Kuning" },
-    ];
-  }
-  if (text.includes("borobudur")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=800&q=80", label: "Stupa Candi Borobudur" },
-      { url: "https://images.unsplash.com/photo-1609137144820-2810e75a6c3f?auto=format&fit=crop&w=800&q=80", label: "Sunrise Punthuk Setumbu" },
-      { url: "https://images.unsplash.com/photo-1584810359583-96fc3448beaa?auto=format&fit=crop&w=800&q=80", label: "Relief Ukiran Candi" },
-      { url: "https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=800&q=80", label: "Pemandu Lokal Berlisensi" },
-    ];
-  }
-  if (text.includes("bromo")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=800&q=80", label: "Golden Sunrise Penanjakan" },
-      { url: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80", label: "Kawah Aktif Bromo" },
-      { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80", label: "Savana Bukit Teletubbies" },
-      { url: "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=800&q=80", label: "Lautan Pasir Bromo" },
-    ];
-  }
-  if (text.includes("komodo") || text.includes("labuan") || text.includes("bajo") || text.includes("phinisi")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=800&q=80", label: "Trekking Puncak Pulau Padar" },
-      { url: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80", label: "Kapal Phinisi Superior AC" },
-      { url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80", label: "Pantai Pasir Pink Beach" },
-      { url: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=800&q=80", label: "Manta Point & Snorkeling" },
-    ];
-  }
-  if (text.includes("ijen")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1516426122078-c23e76319801?auto=format&fit=crop&w=800&q=80", label: "Fenomena Blue Fire Ijen" },
-      { url: "https://images.unsplash.com/photo-1609137144820-2810e75a6c3f?auto=format&fit=crop&w=800&q=80", label: "Danau Kawah Hijau Toska" },
-      { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80", label: "Jalur Pendakian Paltuding" },
-      { url: "https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=800&q=80", label: "Savana Kawah Wurung" },
-    ];
-  }
-  if (text.includes("karimunjawa") || text.includes("karimun")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80", label: "Terumbu Karang Menjangan" },
-      { url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80", label: "Pulau Menjangan Cilik" },
-      { url: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=800&q=80", label: "Konservasi Penyu & Hiu" },
-      { url: "https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=800&q=80", label: "Pantai Pasir Putih Gelam" },
-    ];
-  }
-  if (text.includes("dieng")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80", label: "Golden Sunrise Bukit Sikunir" },
-      { url: "https://images.unsplash.com/photo-1609137144820-2810e75a6c3f?auto=format&fit=crop&w=800&q=80", label: "Telaga Warna & Pengilon" },
-      { url: "https://images.unsplash.com/photo-1584810359583-96fc3448beaa?auto=format&fit=crop&w=800&q=80", label: "Kawah Vulkanik Sikidang" },
-      { url: "https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=800&q=80", label: "Kompleks Candi Arjuna" },
-    ];
-  }
-  if (text.includes("derawan") || text.includes("maratua")) {
-    return [
-      { url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80", label: "Kepulauan Derawan" },
-      { url: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80", label: "Danau Ubur-Ubur Kakaban" },
-      { url: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=800&q=80", label: "Laguna Pulau Maratua" },
-      { url: "https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=800&q=80", label: "Hiu Paus Talisayan" },
-    ];
-  }
-  return [
-    { url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80", label: "Destinasi Terverifikasi" },
-    { url: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80", label: "Aktivitas Perjalanan" },
-    { url: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=800&q=80", label: "Pemandu Resmi" },
-    { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80", label: "Dokumentasi Lengkap" },
-  ];
+function buildGalleryFromPackage(
+  pkg: PackageDetailViewProps["pkg"],
+  fallbackCover: string
+): Array<{ url: string; label: string }> {
+  const dbUrls = Array.isArray(pkg.gallery_urls)
+    ? pkg.gallery_urls.filter((u) => typeof u === "string" && u.trim().length > 0 && !u.includes("unsplash.com"))
+    : [];
+  const mainCover = pkg.thumbnail_url && !pkg.thumbnail_url.includes("unsplash.com") ? pkg.thumbnail_url : fallbackCover;
+  const combined = dbUrls.length > 0 ? dbUrls : [mainCover];
+  const labels = ["Panorama Destinasi", "Rute Perjalanan", "Spot Ikonik", "Dokumentasi Wisata"];
+  return combined.slice(0, 4).map((url, idx) => ({
+    url,
+    label: `${pkg.destination_city} - ${labels[idx] || "Galeri"}`,
+  }));
 }
-
-
-const FAQ_ITEMS = [
-  {
-    q: "Bagaimana kebijakan pembatalan dan pengembalian dana (refund)?",
-    a: "Pembatalan lebih dari 3 hari sebelum jadwal keberangkatan berhak menerima pengembalian dana penuh atau opsi reschedule tanpa biaya tambahan. Pembatalan dalam kurun 1 hingga 3 hari dikenakan biaya administrasi 25%. Pembatalan pada hari H tidak dapat direfund sesuai ketentuan operasional operator.",
-  },
-  {
-    q: "Kapan saya akan dimasukkan ke dalam WhatsApp Group trip?",
-    a: "Tautan undangan WhatsApp Group otomatis tersedia di E-Ticket Anda setelah pembayaran terverifikasi. Tim Tour Leader juga akan menghubungi nomor kontak Anda selambat-lambatnya H-1 keberangkatan pukul 18.00 WIB untuk koordinasi titik kumpul.",
-  },
-  {
-    q: "Apakah paket ini sudah mencakup asuransi perjalanan?",
-    a: "Ya, setiap tiket resmi yang diterbitkan melalui platform Nusabook telah terproteksi asuransi perjalanan resmi Jasa Raharja dan mematuhi regulasi perlindungan data pribadi UU PDP No. 27/2022.",
-  },
-  {
-    q: "Bagaimana jika terjadi cuaca ekstrem atau force majeure?",
-    a: "Keselamatan peserta adalah prioritas utama. Jika terjadi penutupan kawasan wisata oleh pihak berwenang atau cuaca ekstrem, operator akan menjadwalkan ulang trip atau mengembalikan dana sesuai kesepakatan bersama.",
-  },
-];
 
 function formatRupiah(amount: number): string {
   return "Rp " + amount.toLocaleString("id-ID");
@@ -179,6 +106,8 @@ export function PackageDetailView({
   agent,
   pkg,
   schedules,
+  reviews = [],
+  faqs = [],
 }: PackageDetailViewProps) {
   const router = useRouter();
 
@@ -237,8 +166,8 @@ export function PackageDetailView({
   const selectedSchedule =
     scheduleList.find((s) => s.id === selectedScheduleId) || scheduleList[0] || null;
 
-  const pricePerPax = selectedSchedule?.pricePerPax || 450000;
-  const originalPrice = Math.round(pricePerPax * 1.22);
+  const pricePerPax = selectedSchedule?.pricePerPax || 0;
+  const originalPrice = pricePerPax > 0 ? Math.round(pricePerPax * 1.15) : 0;
   const maxAllowedPax = selectedSchedule
     ? selectedSchedule.isSoldOut
       ? 1
@@ -301,7 +230,7 @@ export function PackageDetailView({
     );
   };
 
-  const waPhone = agent.whatsapp_number?.replace(/[^0-9]/g, "") || "6281234567890";
+  const waPhone = agent.whatsapp_number?.replace(/[^0-9]/g, "") || SITE_CONFIG.csWhatsapp;
   const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(
     `Halo ${agent.business_name}, saya tertarik tanya paket ${pkg.title}`
   )}`;
@@ -457,17 +386,28 @@ export function PackageDetailView({
             <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-space-sm h-auto lg:h-[460px] overflow-hidden rounded-2xl">
               {/* Foto Utama */}
               <div className="relative lg:col-span-7 h-72 sm:h-80 lg:h-full rounded-2xl overflow-hidden group shadow-md">
-                <img
-                  alt={pkg.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  src={
-                    (pkg.thumbnail_url && !pkg.thumbnail_url.includes("photo-1588668214407") && !pkg.thumbnail_url.includes("photo-1537996194471"))
+                {(() => {
+                  const fallbackCover = getLocalFallbackImage(slug, packageSlug, pkg.title);
+                  const mainSrc =
+                    pkg.thumbnail_url && !pkg.thumbnail_url.includes("unsplash.com")
                       ? pkg.thumbnail_url
-                      : getDefaultThumbnail(slug, packageSlug, pkg.title)
-                  }
-                  fetchPriority="high"
-                  decoding="async"
-                />
+                      : fallbackCover;
+                  return (
+                    <img
+                      alt={pkg.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      src={mainSrc}
+                      onError={(e) => {
+                        if (!e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = "1";
+                          e.currentTarget.src = fallbackCover;
+                        }
+                      }}
+                      fetchPriority="high"
+                      decoding="async"
+                    />
+                  );
+                })()}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
                 <div className="absolute bottom-4 left-4 text-white">
                   <span className="bg-primary text-on-primary font-micro-badge text-micro-badge px-2.5 py-1 rounded font-bold uppercase tracking-wider">
@@ -479,9 +419,10 @@ export function PackageDetailView({
                 </div>
               </div>
 
-              {/* 4 Foto Grid Proporsional 2x2 */}
+              {/* 4 Foto Grid Proporsional 2x2 dari Database */}
               {(() => {
-                const dynamicMedia = getDestinationGallery(slug, packageSlug, pkg.title);
+                const fallbackCover = getLocalFallbackImage(slug, packageSlug, pkg.title);
+                const dynamicMedia = buildGalleryFromPackage(pkg, fallbackCover);
                 return (
                   <div className="grid grid-cols-2 grid-rows-2 lg:col-span-5 gap-space-sm h-72 sm:h-80 lg:h-full">
                     {dynamicMedia.map((media, mIdx) => (
@@ -490,6 +431,12 @@ export function PackageDetailView({
                           alt={media.label}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           src={media.url}
+                          onError={(e) => {
+                            if (!e.currentTarget.dataset.fallbackApplied) {
+                              e.currentTarget.dataset.fallbackApplied = "1";
+                              e.currentTarget.src = fallbackCover;
+                            }
+                          }}
                           loading="lazy"
                           decoding="async"
                         />
@@ -675,7 +622,87 @@ export function PackageDetailView({
                   })()}
                 </div>
 
-                {/* FAQ & Kebijakan Perjalanan Section */}
+                {/* Ulasan Wisatawan Terverifikasi (Dari Database) */}
+                <div className="bg-surface-container-lowest p-space-lg rounded-2xl border border-surface-container-low shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-space-md">
+                    <h2 className="font-headline-sm text-headline-sm font-bold text-on-surface flex items-center gap-2">
+                      <MaterialIcon name="reviews" className="text-amber-500 text-xl" />
+                      <span>Ulasan Peserta ({reviews.length})</span>
+                    </h2>
+                    {reviews.length > 0 && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setReviewFilter("all")}
+                          className={`px-3 py-1 rounded-full font-bold transition ${
+                            reviewFilter === "all"
+                              ? "bg-primary text-on-primary"
+                              : "bg-surface-container text-on-surface-variant"
+                          }`}
+                        >
+                          Semua
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReviewFilter("star5")}
+                          className={`px-3 py-1 rounded-full font-bold transition ${
+                            reviewFilter === "star5"
+                              ? "bg-primary text-on-primary"
+                              : "bg-surface-container text-on-surface-variant"
+                          }`}
+                        >
+                          Bintang 5
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {(() => {
+                    const shownReviews =
+                      reviewFilter === "star5"
+                        ? reviews.filter((r) => Number(r.rating) === 5)
+                        : reviews;
+                    if (shownReviews.length === 0) {
+                      return (
+                        <div className="p-5 rounded-xl bg-surface-container-low text-center text-xs text-on-surface-variant">
+                          Belum ada ulasan terverifikasi untuk paket ini. Jadilah peserta pertama yang membagikan pengalaman perjalanan Anda.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="space-y-3">
+                        {shownReviews.map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <p className="font-bold text-sm text-on-surface">
+                                  {rev.reviewer_name}
+                                </p>
+                                {rev.reviewer_city && (
+                                  <p className="text-[11px] text-on-surface-variant">
+                                    Wisatawan dari {rev.reviewer_city}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
+                                <MaterialIcon name="star" className="text-sm text-amber-500" />
+                                {rev.rating}.0
+                              </span>
+                            </div>
+                            <p className="text-xs text-on-surface-variant leading-relaxed">
+                              {rev.comment}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* FAQ & Kebijakan Perjalanan Section (Dari Database) */}
                 <div className="bg-surface-container-lowest p-space-lg rounded-2xl border border-surface-container-low shadow-sm">
                   <div className="flex items-center justify-between mb-space-md">
                     <h2 className="font-headline-sm text-headline-sm font-bold text-on-surface flex items-center gap-2">
@@ -687,34 +714,40 @@ export function PackageDetailView({
                     </span>
                   </div>
 
-                  <div className="space-y-2.5">
-                    {FAQ_ITEMS.map((item, idx) => {
-                      const isOpen = openFaqIndex === idx;
-                      return (
-                        <div
-                          key={idx}
-                          className="rounded-xl border border-outline-variant/30 overflow-hidden transition-all bg-surface-container-lowest"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                            className="w-full p-4 text-left font-body-semibold text-sm font-bold text-on-surface flex items-center justify-between hover:bg-surface-container-low transition-colors cursor-pointer"
+                  {faqs.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {faqs.map((item, idx) => {
+                        const isOpen = openFaqIndex === idx;
+                        return (
+                          <div
+                            key={item.id}
+                            className="rounded-xl border border-outline-variant/30 overflow-hidden transition-all bg-surface-container-lowest"
                           >
-                            <span>{item.q}</span>
-                            <MaterialIcon
-                              name={isOpen ? "expand_less" : "expand_more"}
-                              className="text-primary text-xl shrink-0 ml-2"
-                            />
-                          </button>
-                          {isOpen && (
-                            <div className="px-4 pb-4 pt-1 text-xs text-on-surface-variant font-body-regular border-t border-surface-container-low leading-relaxed bg-surface-container-lowest">
-                              {item.a}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                            <button
+                              type="button"
+                              onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                              className="w-full p-4 text-left font-body-semibold text-sm font-bold text-on-surface flex items-center justify-between hover:bg-surface-container-low transition-colors cursor-pointer"
+                            >
+                              <span>{item.question}</span>
+                              <MaterialIcon
+                                name={isOpen ? "expand_less" : "expand_more"}
+                                className="text-primary text-xl shrink-0 ml-2"
+                              />
+                            </button>
+                            {isOpen && (
+                              <div className="px-4 pb-4 pt-1 text-xs text-on-surface-variant font-body-regular border-t border-surface-container-low leading-relaxed bg-surface-container-lowest">
+                                {item.answer}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl bg-surface-container-low text-xs text-on-surface-variant">
+                      Daftar FAQ belum tersedia dari server. Anda dapat menanyakan detail trip atau pembayaran QRIS langsung kepada operator melalui tombol WhatsApp.
+                    </div>
+                  )}
                 </div>
 
                 {/* Escrow Guarantee Highlight */}

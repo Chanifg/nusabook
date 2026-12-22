@@ -1,11 +1,50 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { findCatalogPackage } from "@/lib/catalog-data";
-import { bookingStore } from "@/lib/booking-store";
 import {
   PackageDetailView,
   ScheduleOption,
 } from "./package-detail-view";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string; packageSlug: string }>;
+}): Promise<Metadata> {
+  const { slug, packageSlug } = await params;
+  let title = "Detail Paket Wisata";
+  let description = "Pesan paket wisata dengan jadwal terverifikasi dan pembayaran QRIS aman di Nusabook.";
+  let imageUrl: string | undefined;
+
+  try {
+    const supabase = await createClient();
+    const { data: pkg } = (await supabase
+      .from("tour_packages")
+      .select("title, destination_city, description, thumbnail_url, travel_agents!inner(business_name, slug)")
+      .eq("slug", packageSlug)
+      .eq("travel_agents.slug", slug)
+      .is("deleted_at", null)
+      .maybeSingle()) as { data: any };
+
+    if (pkg) {
+      title = `${pkg.title} - ${pkg.travel_agents?.business_name || pkg.destination_city}`;
+      description = pkg.description || description;
+      imageUrl = pkg.thumbnail_url || undefined;
+    }
+  } catch {
+    // Fallback metadata only
+  }
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: imageUrl ? [{ url: imageUrl }] : undefined,
+    },
+  };
+}
 
 export default async function PackageDetailPage({
   params,
@@ -19,7 +58,6 @@ export default async function PackageDetailPage({
   try {
     const supabase = await createClient();
 
-    // Fetch active agent and published package in parallel to eliminate serial network waterfall
     const [agentRes, packageRes] = await Promise.all([
       supabase
         .from("travel_agents")
@@ -27,64 +65,65 @@ export default async function PackageDetailPage({
         .eq("slug", slug)
         .eq("is_active", true)
         .maybeSingle(),
-      supabase
-        .from("tour_packages")
+      (supabase.from("tour_packages") as any)
         .select("*, trip_schedules(*), travel_agents!inner(slug, is_active)")
         .eq("slug", packageSlug)
         .eq("travel_agents.slug", slug)
         .eq("travel_agents.is_active", true)
         .eq("is_published", true)
+        .is("deleted_at", null)
         .maybeSingle(),
     ]);
 
     agentData = agentRes.data;
-    packageData = packageRes.data;
-  } catch {
-    // Local database connection offline, fallback to synchronized catalog
-  }
-
-  // Fallback to verified catalog package if DB returns empty
-  if (!agentData || !packageData) {
-    const catalogItem = findCatalogPackage(slug, packageSlug);
-    if (!catalogItem) {
-      notFound();
+    if (packageRes.data) {
+      packageData = {
+        ...packageRes.data,
+        trip_schedules: (packageRes.data.trip_schedules || []).filter(
+          (s: any) => !s.deleted_at
+        ),
+      };
     }
-    agentData = {
-      id: catalogItem.agent.id,
-      business_name: catalogItem.agent.business_name,
-      slug: catalogItem.agent.slug,
-      city: catalogItem.agent.city,
-      whatsapp_number: catalogItem.agent.whatsapp_number,
-    };
-    packageData = {
-      ...catalogItem,
-      trip_schedules: catalogItem.schedules.map((s) => {
-        const liveQ = bookingStore.getScheduleQuota(s.id);
-        return {
-          id: s.id,
-          departure_date: s.departureDate,
-          return_date: s.returnDate,
-          total_quota: liveQ.total,
-          reserved_quota: liveQ.reserved,
-          booked_quota: liveQ.booked,
-          price_per_pax: s.pricePerPax,
-          status: s.status,
-        };
-      }),
-    };
+  } catch {
+    agentData = null;
+    packageData = null;
   }
 
   if (!agentData || !packageData) {
     notFound();
   }
 
+  let reviews: any[] = [];
+  let faqs: any[] = [];
+  try {
+    const supabase = await createClient();
+    const [revRes, faqRes] = await Promise.all([
+      (supabase.from("trip_reviews") as any)
+        .select("id, reviewer_name, reviewer_city, rating, comment, travel_date, is_verified")
+        .eq("package_id", packageData.id)
+        .eq("is_verified", true)
+        .order("created_at", { ascending: false }),
+      (supabase.from("trip_faqs") as any)
+        .select("id, question, answer, sort_order")
+        .or(`package_id.eq.${packageData.id},package_id.is.null`)
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true }),
+    ]);
+    reviews = revRes.data || [];
+    faqs = faqRes.data || [];
+  } catch {
+    reviews = [];
+    faqs = [];
+  }
+
   // Map dynamic trip schedules
   const rawSchedules = packageData.trip_schedules || [];
   const schedules: ScheduleOption[] = rawSchedules.map((sch: any) => {
-    const liveQ = bookingStore.getScheduleQuota(sch.id);
     const availableSeats = Math.max(
       0,
-      liveQ.total - liveQ.reserved - liveQ.booked
+      Number(sch.total_quota || 0) -
+        Number(sch.reserved_quota || 0) -
+        Number(sch.booked_quota || 0)
     );
     const isSoldOut =
       availableSeats === 0 ||
@@ -124,6 +163,8 @@ export default async function PackageDetailPage({
       agent={agentData}
       pkg={packageData}
       schedules={schedules}
+      reviews={reviews}
+      faqs={faqs}
     />
   );
 }

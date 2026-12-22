@@ -252,9 +252,11 @@ export function SchedulesList({
     setIsSubmitting(true);
 
     try {
-      const { error } = await supabase
-        .from("trip_schedules")
-        .delete()
+      const { error } = await (supabase.from("trip_schedules") as any)
+        .update({
+          deleted_at: new Date().toISOString(),
+          status: "CLOSED",
+        })
         .eq("id", deleteSchedule.id);
 
       if (error) throw error;

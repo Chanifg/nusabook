@@ -93,9 +93,11 @@ export function PackagesList({
     setErrorMessage(null);
 
     try {
-      const { error } = await supabase
-        .from("tour_packages")
-        .delete()
+      const { error } = await (supabase.from("tour_packages") as any)
+        .update({
+          deleted_at: new Date().toISOString(),
+          is_published: false,
+        })
         .eq("id", deleteId);
 
       if (error) throw error;
@@ -383,11 +385,14 @@ export function PackagesList({
                 <div className="flex flex-col sm:flex-row gap-space-md items-start sm:items-center w-full xl:w-7/12">
                   <div className="relative w-full sm:w-44 h-32 rounded-lg overflow-hidden shrink-0 shadow-inner bg-surface-container">
                     <img
-                      src={
-                        pkg.thumbnail_url ||
-                        "https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=600&q=80"
-                      }
+                      src={pkg.thumbnail_url || "/images/trips/merapi-jeep-lava.jpg"}
                       alt={pkg.title}
+                      onError={(e) => {
+                        if (!e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = "1";
+                          e.currentTarget.src = "/images/trips/merapi-jeep-lava.jpg";
+                        }
+                      }}
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">

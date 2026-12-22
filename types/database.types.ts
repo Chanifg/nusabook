@@ -1,7 +1,7 @@
 export type UserRole = 'superadmin' | 'agent_owner' | 'agent_staff' | 'customer';
 export type PackageCategory = 'open_trip' | 'private_trip';
 export type ScheduleStatus = 'OPEN' | 'CLOSED' | 'SOLD_OUT' | 'CANCELLED';
-export type BookingStatus = 'UNPAID' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'REFUNDED';
+export type BookingStatus = 'UNPAID' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'REFUNDED' | 'PAID_AFTER_EXPIRED';
 export type PayoutStatus = 'REQUESTED' | 'APPROVED' | 'TRANSFERRED' | 'REJECTED';
 
 export type Json =
@@ -124,6 +124,7 @@ export type Database = {
           thumbnail_url: string | null;
           gallery_urls: string[];
           is_published: boolean;
+          deleted_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -166,6 +167,7 @@ export type Database = {
           thumbnail_url?: string | null;
           gallery_urls?: string[];
           is_published?: boolean;
+          deleted_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -183,6 +185,7 @@ export type Database = {
           price_per_pax: number;
           status: ScheduleStatus;
           version: number;
+          deleted_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -220,6 +223,7 @@ export type Database = {
         Row: {
           id: string;
           booking_code: string;
+          order_code?: string | null;
           agent_id: string;
           schedule_id: string;
           customer_id?: string | null;
@@ -236,6 +240,7 @@ export type Database = {
           payment_reference: string | null;
           payment_expired_at: string;
           paid_at: string | null;
+          idempotency_key?: string | null;
           is_manual_entry: boolean;
           created_at: string;
           updated_at: string;
@@ -286,6 +291,61 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      payments: {
+        Row: {
+          id: string;
+          booking_id: string;
+          order_code: string;
+          provider: string;
+          payment_method: string;
+          external_id: string;
+          payment_reference: string | null;
+          amount: number;
+          qris_url: string | null;
+          checkout_url: string | null;
+          instructions: Json | null;
+          status: string;
+          expires_at: string;
+          paid_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+        Relationships: [];
+      };
+      e_tickets: {
+        Row: {
+          id: string;
+          booking_id: string;
+          ticket_code: string;
+          qr_payload: string;
+          status: string;
+          issued_at: string;
+          created_at: string;
+        };
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+        Relationships: [];
+      };
+      payment_logs: {
+        Row: {
+          id: string;
+          booking_id: string | null;
+          order_code: string | null;
+          reference_id: string | null;
+          event_type: string;
+          provider: string | null;
+          http_status: number | null;
+          raw_payload: Json;
+          signature_valid: boolean | null;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
         Relationships: [];
       };
       saved_passengers: {
@@ -408,6 +468,75 @@ export type Database = {
           transfer_proof_url?: string | null;
           requested_at?: string;
           processed_at?: string | null;
+        };
+        Relationships: [];
+      };
+      trip_reviews: {
+        Row: {
+          id: string;
+          package_id: string;
+          customer_id: string | null;
+          reviewer_name: string;
+          reviewer_city: string | null;
+          rating: number;
+          comment: string;
+          travel_date: string | null;
+          is_verified: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          package_id: string;
+          customer_id?: string | null;
+          reviewer_name: string;
+          reviewer_city?: string | null;
+          rating: number;
+          comment: string;
+          travel_date?: string | null;
+          is_verified?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          package_id?: string;
+          customer_id?: string | null;
+          reviewer_name?: string;
+          reviewer_city?: string | null;
+          rating?: number;
+          comment?: string;
+          travel_date?: string | null;
+          is_verified?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      trip_faqs: {
+        Row: {
+          id: string;
+          package_id: string | null;
+          question: string;
+          answer: string;
+          sort_order: number;
+          is_active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          package_id?: string | null;
+          question: string;
+          answer: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          package_id?: string | null;
+          question?: string;
+          answer?: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
         };
         Relationships: [];
       };

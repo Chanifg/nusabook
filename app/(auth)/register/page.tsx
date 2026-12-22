@@ -119,7 +119,7 @@ export default function RegisterPage() {
 
     const phoneRegex = /^(\+62|62|0)[0-9]{8,15}$/;
     if (!phoneRegex.test(phoneNumber.trim().replace(/[-\s]/g, ""))) {
-      setErrorMessage("Nomor WhatsApp tidak valid (contoh: 081234567890).");
+      setErrorMessage("Nomor WhatsApp tidak valid (contoh: 085291043312).");
       return false;
     }
 
@@ -158,9 +158,17 @@ export default function RegisterPage() {
           },
         });
 
-        const customerId = authData?.user?.id || `cust-${Date.now()}`;
+        if (authError || !authData?.user) {
+          setErrorMessage(
+            authError?.message || "Gagal mendaftarkan akun pelanggan. Silakan periksa data Anda."
+          );
+          setIsLoading(false);
+          return;
+        }
 
-        if (!authError && authData?.user && authData.session) {
+        const customerId = authData.user.id;
+
+        if (authData.session) {
           await supabase.from("profiles").insert({
             id: customerId,
             full_name: fullName.trim(),
@@ -169,7 +177,6 @@ export default function RegisterPage() {
           });
         }
 
-        // Save customer session for immediate portal & checkout auto-fill
         saveCustomerSession({
           id: customerId,
           fullName: fullName.trim(),
@@ -184,18 +191,10 @@ export default function RegisterPage() {
         router.refresh();
         return;
       } catch {
-        // Fallback local customer registration
-        saveCustomerSession({
-          id: `cust-${Date.now()}`,
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phoneNumber: phoneNumber.trim(),
-          role: "customer",
-          city: "Indonesia",
-          whatsappReminderEnabled: true,
-        });
-        router.push(redirectTarget || "/account");
-        router.refresh();
+        setErrorMessage(
+          "Terjadi gangguan koneksi saat mendaftarkan akun. Silakan coba kembali."
+        );
+        setIsLoading(false);
         return;
       }
     }
@@ -458,7 +457,7 @@ export default function RegisterPage() {
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder={
-                            accountType === "customer" ? "Anindya Paramitha" : "Budi Santoso"
+                            accountType === "customer" ? "Nadia Kusuma Wardani" : "Raka Aditya"
                           }
                           className="block w-full rounded-xl border border-outline-variant/40 bg-surface pl-11 pr-4 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                         />
@@ -504,7 +503,7 @@ export default function RegisterPage() {
                             required
                             value={phoneNumber}
                             onChange={(e) => setPhoneNumber(e.target.value)}
-                            placeholder="081234567890"
+                            placeholder="085291043312"
                             className="block w-full rounded-xl border border-outline-variant/40 bg-surface pl-11 pr-4 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                           />
                         </div>
@@ -720,7 +719,7 @@ export default function RegisterPage() {
                           required
                           value={businessWhatsapp}
                           onChange={(e) => setBusinessWhatsapp(e.target.value)}
-                          placeholder="081234567890"
+                          placeholder="085643198201"
                           className="block w-full rounded-xl border border-outline-variant/40 bg-surface pl-11 pr-4 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                         />
                       </div>
@@ -772,7 +771,7 @@ export default function RegisterPage() {
                             required
                             value={bankAccountName}
                             onChange={(e) => setBankAccountName(e.target.value)}
-                            placeholder="Budi Santoso"
+                            placeholder="Raka Aditya"
                             className="block w-full rounded-xl border border-outline-variant/40 bg-surface px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                           />
                         </div>

@@ -39,15 +39,23 @@ export async function processManualBooking(
     !input.packageId ||
     !input.agentId ||
     !input.customerName?.trim() ||
-    !input.paxCount ||
-    input.paxCount < 1
+    !Number.isInteger(input.paxCount) ||
+    input.paxCount < 1 ||
+    input.paxCount > 50
   ) {
     throw new Error(
       "Validasi gagal: data pemesan dan kuota minimal 1 pax diperlukan."
     );
   }
 
-  if (db && typeof db.checkQuota === "function") {
+  if (db && typeof db.reserveAndConfirmQuota === "function") {
+    const reserved = await db.reserveAndConfirmQuota(input.scheduleId, input.paxCount);
+    if (!reserved) {
+      throw new Error(
+        `Kuota tidak mencukupi atau jadwal sudah ditutup/lewat untuk pemesanan manual (${input.paxCount} pax).`
+      );
+    }
+  } else if (db && typeof db.checkQuota === "function") {
     const quota = await db.checkQuota(input.scheduleId);
     if (quota && quota.quota_remaining < input.paxCount) {
       throw new Error(
@@ -68,18 +76,22 @@ export async function processManualBooking(
     status: "PAID",
     isManualEntry: true,
     paxCount: input.paxCount,
-    customerName: input.customerName,
-    totalAmount: input.totalAmount || 0,
+    customerName: input.customerName.trim(),
+    customerPhone: input.customerPhone,
+    customerEmail: input.customerEmail,
+    totalAmount: Math.max(0, Math.round(Number(input.totalAmount || 0))),
     paymentMethod: input.paymentMethod,
     scheduleId: input.scheduleId,
     packageId: input.packageId,
     agentId: input.agentId,
+    passengers: Array.isArray(input.passengers) ? input.passengers : [],
   };
 
   if (db && typeof db.insertBooking === "function") {
     const inserted = await db.insertBooking(record);
     return {
       ...record,
+      totalAmount: inserted?.totalAmount ?? record.totalAmount,
       id: inserted?.id || record.bookingCode,
     };
   }

@@ -7,16 +7,22 @@ export interface BookingWithPassengers extends Booking {
   paymentInstructions?: string[];
   qrCodeUrl?: string;
   virtualAccountNumber?: string;
+  idempotencyKey?: string;
 }
 
 // In-memory persistent store across requests for demo/test mode
 const globalStore = globalThis as unknown as {
   __nusabook_bookings__?: Map<string, BookingWithPassengers>;
   __nusabook_quota__?: Map<string, { total: number; reserved: number; booked: number }>;
+  __nusabook_idempotency__?: Map<string, string>;
 };
 
 if (!globalStore.__nusabook_bookings__) {
   globalStore.__nusabook_bookings__ = new Map();
+}
+
+if (!globalStore.__nusabook_idempotency__) {
+  globalStore.__nusabook_idempotency__ = new Map();
 }
 
 if (!globalStore.__nusabook_quota__) {
@@ -36,6 +42,16 @@ if (!globalStore.__nusabook_quota__) {
 export const bookingStore = {
   saveBooking(booking: BookingWithPassengers) {
     globalStore.__nusabook_bookings__!.set(booking.booking_code, booking);
+    if (booking.idempotencyKey) {
+      globalStore.__nusabook_idempotency__!.set(booking.idempotencyKey, booking.booking_code);
+    }
+  },
+
+  getBookingByIdempotencyKey(key: string): BookingWithPassengers | undefined {
+    if (!key) return undefined;
+    const code = globalStore.__nusabook_idempotency__!.get(key);
+    if (!code) return undefined;
+    return globalStore.__nusabook_bookings__!.get(code);
   },
 
   getBookingByCode(code: string): BookingWithPassengers | undefined {

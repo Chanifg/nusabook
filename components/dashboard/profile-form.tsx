@@ -22,34 +22,19 @@ export function ProfileForm({ profile, agent, userEmail }: ProfileFormProps) {
   );
 
   // Profile
-  const [fullName, setFullName] = useState(profile?.full_name || "Bambang Pamungkas");
-  const [phoneNumber, setPhoneNumber] = useState(profile?.phone_number || "081234567890");
+  const [fullName, setFullName] = useState(profile?.full_name || "");
+  const [phoneNumber, setPhoneNumber] = useState(profile?.phone_number || "");
 
   // Agent
-  const [businessName, setBusinessName] = useState(
-    agent?.business_name || "Pesona Nusantara Tour & Travel"
-  );
-  const [officeAddress, setOfficeAddress] = useState(
-    agent?.office_address || "Jl. Ijen No. 45, Klojen"
-  );
-  const [city, setCity] = useState(agent?.city || "Kota Malang, Jawa Timur");
-  const [whatsappNumber, setWhatsappNumber] = useState(
-    agent?.whatsapp_number || "081234567890"
-  );
-  const [instagramHandle, setInstagramHandle] = useState(
-    agent?.instagram_handle || "@pesona.nusantara"
-  );
+  const [businessName, setBusinessName] = useState(agent?.business_name || "");
+  const [officeAddress, setOfficeAddress] = useState(agent?.office_address || "");
+  const [city, setCity] = useState(agent?.city || "");
+  const [whatsappNumber, setWhatsappNumber] = useState(agent?.whatsapp_number || "");
+  const [instagramHandle, setInstagramHandle] = useState(agent?.instagram_handle || "");
   const [bankName, setBankName] = useState(agent?.bank_name || "BCA");
-  const [bankAccountNumber, setBankAccountNumber] = useState(
-    agent?.bank_account_number || "8291038491"
-  );
-  const [bankAccountName, setBankAccountName] = useState(
-    agent?.bank_account_name || "PT PESONA NUSANTARA WISATA"
-  );
-  const [description, setDescription] = useState(
-    agent?.description ||
-      "Operator wisata spesialis Kawasan Konservasi Bromo Tengger Semeru dan Kawah Ijen sejak 2018. Mengedepankan keselamatan berstandar K3, pemandu berlisensi HPI, dan armada prima berizin resmi."
-  );
+  const [bankAccountNumber, setBankAccountNumber] = useState(agent?.bank_account_number || "");
+  const [bankAccountName, setBankAccountName] = useState(agent?.bank_account_name || "");
+  const [description, setDescription] = useState(agent?.description || "");
   const [cancellationPolicy, setCancellationPolicy] = useState(
     (agent as Record<string, unknown> & typeof agent)?.cancellation_policy as string ||
       "Pembatalan lebih dari 7 hari sebelum keberangkatan: pengembalian 100%. Pembatalan 3-7 hari sebelum: pengembalian 50%. Kurang dari 3 hari atau No Show: tidak ada pengembalian dana."

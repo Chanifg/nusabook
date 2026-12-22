@@ -5,16 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { createClient } from "@/lib/supabase/client";
-import { CATALOG_PACKAGES, findCatalogPackageByScheduleId } from "@/lib/catalog-data";
 import {
-  DEFAULT_DEMO_CUSTOMER,
   getCustomerSession,
   saveCustomerSession,
   clearCustomerSession,
-  getSavedTravelers,
   saveSavedTravelers,
-  getCustomerBookings,
-  addCustomerBooking,
   getCustomerWishlist,
   saveCustomerWishlist,
   maskCustomerNik,
@@ -48,10 +43,18 @@ export default function CustomerAccountPage() {
 
   const [activeTab, setActiveTab] = useState<"bookings" | "travelers" | "wishlist" | "profile">("bookings");
   const [bookingFilter, setBookingFilter] = useState<"all" | "UNPAID" | "PAID">("all");
-  const [customer, setCustomer] = useState<CustomerProfileSession>(DEFAULT_DEMO_CUSTOMER);
+  const [customer, setCustomer] = useState<CustomerProfileSession>({
+    id: "",
+    fullName: "Wisatawan Nusabook",
+    email: "",
+    phoneNumber: "",
+    role: "customer",
+    whatsappReminderEnabled: true,
+  });
   const [bookings, setBookings] = useState<ClaimedBookingSummary[]>([]);
   const [travelers, setTravelers] = useState<SavedTravelerItem[]>([]);
   const [wishlistSlugs, setWishlistSlugs] = useState<string[]>([]);
+  const [wishlistPackages, setWishlistPackages] = useState<any[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Claim Guest Booking state
@@ -68,10 +71,10 @@ export default function CustomerAccountPage() {
   const [trvNotes, setTrvNotes] = useState("");
 
   // Profile Edit state
-  const [profName, setProfName] = useState(DEFAULT_DEMO_CUSTOMER.fullName);
-  const [profEmail, setProfEmail] = useState(DEFAULT_DEMO_CUSTOMER.email);
-  const [profPhone, setProfPhone] = useState(DEFAULT_DEMO_CUSTOMER.phoneNumber);
-  const [profCity, setProfCity] = useState(DEFAULT_DEMO_CUSTOMER.city || "Yogyakarta");
+  const [profName, setProfName] = useState("");
+  const [profEmail, setProfEmail] = useState("");
+  const [profPhone, setProfPhone] = useState("");
+  const [profCity, setProfCity] = useState("");
   const [profWaReminder, setProfWaReminder] = useState(true);
 
   const showToast = (msg: string) => {
@@ -82,26 +85,54 @@ export default function CustomerAccountPage() {
   useEffect(() => {
     let mounted = true;
 
-    // 1. Load local customer session & data
-    const storedSession = getCustomerSession() || DEFAULT_DEMO_CUSTOMER;
-    saveCustomerSession(storedSession);
-    setCustomer(storedSession);
-    setProfName(storedSession.fullName);
-    setProfEmail(storedSession.email);
-    setProfPhone(storedSession.phoneNumber);
-    setProfCity(storedSession.city || "Yogyakarta");
-    setProfWaReminder(storedSession.whatsappReminderEnabled ?? true);
+    // 1. Load local customer session & wishlist without dummy profile fallbacks
+    const storedSession = getCustomerSession();
+    if (storedSession) {
+      setCustomer(storedSession);
+      setProfName(storedSession.fullName);
+      setProfEmail(storedSession.email);
+      setProfPhone(storedSession.phoneNumber);
+      setProfCity(storedSession.city || "");
+      setProfWaReminder(storedSession.whatsappReminderEnabled ?? true);
+    }
 
-    setTravelers(getSavedTravelers());
-    setBookings(getCustomerBookings());
-    setWishlistSlugs(getCustomerWishlist());
+    const storedWishlist = getCustomerWishlist();
+    setWishlistSlugs(storedWishlist);
 
-    // 2. Sync with Supabase Auth & Bookings if available
+    // 2. Sync strictly with Supabase Auth, Bookings, Saved Passengers & Wishlist
     async function syncFromSupabase() {
       try {
         const {
           data: { user },
         } = await supabase.auth.getUser();
+
+        if (!user && !storedSession && mounted) {
+          router.replace("/login?role=customer&redirect=/account");
+          return;
+        }
+
+        if (storedWishlist.length > 0) {
+          const { data: wlRows } = await (supabase.from("tour_packages") as any)
+            .select("id, slug, title, destination_city, thumbnail_url, travel_agents(business_name, slug), trip_schedules(price_per_pax)")
+            .in("slug", storedWishlist)
+            .is("deleted_at", null);
+          if (mounted && Array.isArray(wlRows)) {
+            setWishlistPackages(
+              wlRows.map((p: any) => ({
+                id: p.id,
+                slug: p.slug,
+                title: p.title,
+                destination_city: p.destination_city,
+                thumbnail_url: p.thumbnail_url || "/images/trips/borobudur-merapi.jpg",
+                pricePerPax: Number(p.trip_schedules?.[0]?.price_per_pax || 0),
+                agent: {
+                  slug: p.travel_agents?.slug || "",
+                  business_name: p.travel_agents?.business_name || "Mitra Nusabook",
+                },
+              }))
+            );
+          }
+        }
 
         if (user && mounted) {
           const { data: profile } = await supabase
@@ -112,11 +143,11 @@ export default function CustomerAccountPage() {
 
           const syncedSession: CustomerProfileSession = {
             id: user.id,
-            fullName: profile?.full_name || storedSession.fullName,
-            email: user.email || storedSession.email,
-            phoneNumber: profile?.phone_number || storedSession.phoneNumber,
+            fullName: profile?.full_name || storedSession?.fullName || user.email?.split("@")[0] || "Wisatawan",
+            email: user.email || storedSession?.email || "",
+            phoneNumber: profile?.phone_number || storedSession?.phoneNumber || "",
             role: "customer",
-            city: storedSession.city || "Yogyakarta",
+            city: storedSession?.city || "Yogyakarta",
             whatsappReminderEnabled: true,
           };
           setCustomer(syncedSession);
@@ -125,35 +156,57 @@ export default function CustomerAccountPage() {
           setProfPhone(syncedSession.phoneNumber);
           saveCustomerSession(syncedSession);
 
-          const { data: dbBookings } = await supabase
-            .from("bookings")
-            .select("*, travel_agents(business_name, slug), trip_schedules(departure_date, tour_packages(title, slug, meeting_point))")
-            .or(`customer_id.eq.${user.id},customer_email.eq.${syncedSession.email}`)
-            .order("created_at", { ascending: false });
+          const [bookingsRes, travelersRes] = await Promise.all([
+            (supabase.from("bookings") as any)
+              .select(
+                "*, travel_agents(business_name, slug), trip_schedules(departure_date, tour_packages(title, slug, meeting_point)), e_tickets(ticket_code)"
+              )
+              .or(`customer_id.eq.${user.id},customer_email.eq.${syncedSession.email}`)
+              .order("created_at", { ascending: false }),
+            (supabase.from("saved_passengers") as any)
+              .select("*")
+              .eq("customer_id", user.id)
+              .order("created_at", { ascending: false }),
+          ]);
 
-          if (dbBookings && dbBookings.length > 0 && mounted) {
-            dbBookings.forEach((b: any) => {
-              const pkg = b.trip_schedules?.tour_packages;
-              const agent = b.travel_agents;
-              addCustomerBooking({
-                bookingCode: b.booking_code,
-                tripTitle: pkg?.title || "Paket Wisata Nusantara",
-                operatorName: agent?.business_name || "Mitra Resmi NusaBook",
-                departureDate: b.trip_schedules?.departure_date || "2026-10-24",
-                meetingPoint: pkg?.meeting_point || "Titik Kumpul Utama",
-                totalPax: Number(b.total_pax || 1),
-                totalAmount: Number(b.total_amount || 250000),
-                paymentStatus: b.payment_status || "PAID",
-                agentSlug: agent?.slug || "pesona-merapi",
-                packageSlug: pkg?.slug || "sunrise-lava-tour-merapi",
-                createdAt: b.created_at || new Date().toISOString(),
-              });
-            });
-            setBookings(getCustomerBookings());
+          if (Array.isArray(bookingsRes.data) && mounted) {
+            setBookings(
+              bookingsRes.data.map((b: any) => {
+                const pkg = b.trip_schedules?.tour_packages;
+                const agent = b.travel_agents;
+                return {
+                  bookingCode: b.booking_code,
+                  tripTitle: pkg?.title || "Paket Wisata Nusantara",
+                  operatorName: agent?.business_name || "Mitra Resmi Nusabook",
+                  departureDate: b.trip_schedules?.departure_date || "-",
+                  meetingPoint: pkg?.meeting_point || "Titik Kumpul Utama",
+                  totalPax: Number(b.total_pax || 1),
+                  totalAmount: Number(b.total_amount || 0),
+                  paymentStatus: b.payment_status || "UNPAID",
+                  agentSlug: agent?.slug || "",
+                  packageSlug: pkg?.slug || "",
+                  createdAt: b.created_at || new Date().toISOString(),
+                };
+              })
+            );
+          }
+
+          if (Array.isArray(travelersRes.data) && mounted) {
+            const dbTravelers: SavedTravelerItem[] = travelersRes.data.map((t: any) => ({
+              id: t.id,
+              fullName: t.full_name,
+              idCardNumber: t.id_card_number || "",
+              gender: (t.gender === "FEMALE" ? "FEMALE" : "MALE") as "MALE" | "FEMALE",
+              phoneNumber: t.phone_number || "",
+              emergencyContact: t.emergency_contact || "",
+              specialNotes: t.special_notes || "",
+            }));
+            setTravelers(dbTravelers);
+            saveSavedTravelers(dbTravelers);
           }
         }
       } catch {
-        // Offline / local fallback already loaded
+        // DB error handled cleanly without fake mock bookings
       }
     }
 
@@ -161,7 +214,7 @@ export default function CustomerAccountPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [router, supabase]);
 
   const handleClaimBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,63 +223,61 @@ export default function CustomerAccountPage() {
 
     setClaimLoading(true);
     try {
-      const res = await fetch(`/api/bookings/${code}`);
-      if (res.ok) {
-        const json = await res.json();
-        const b = json.booking;
-        if (b) {
-          const catalogMatch = b.schedule_id ? findCatalogPackageByScheduleId(b.schedule_id) : null;
-          const updated = addCustomerBooking({
-            bookingCode: b.booking_code || code,
-            tripTitle: catalogMatch?.pkg.title || b.tripTitle || "Paket Wisata Nusantara",
-            operatorName: catalogMatch?.pkg.agent.business_name || "Mitra Travel NusaBook",
-            departureDate: catalogMatch?.schedule.departureDate || "2026-10-24",
-            meetingPoint: catalogMatch?.pkg.meeting_point || "Stasiun / Meeting Point Utama",
-            totalPax: Number(b.total_pax || 2),
-            totalAmount: Number(b.total_amount || 500000),
-            paymentStatus: b.payment_status || "PAID",
-            agentSlug: catalogMatch?.pkg.agent.slug || "pesona-merapi",
-            packageSlug: catalogMatch?.pkg.slug || "sunrise-lava-tour-merapi",
-            createdAt: b.created_at || new Date().toISOString(),
-          });
-          setBookings(updated);
-          setClaimCode("");
-          showToast(`Pesanan ${code} berhasil ditautkan ke Akun Wisatawan Anda!`);
-          return;
-        }
+      const res = await fetch(`/api/bookings/${encodeURIComponent(code)}/claim`, {
+        method: "POST",
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.booking) {
+        setBookings((prev) => [
+          json.booking,
+          ...prev.filter((item) => item.bookingCode !== json.booking.bookingCode),
+        ]);
+        setClaimCode("");
+        showToast(`Pesanan ${code} berhasil ditautkan ke Akun Wisatawan Anda!`);
+        return;
       }
 
-      // Fallback claim for valid NSB- format code
-      const updated = addCustomerBooking({
-        bookingCode: code,
-        tripTitle: "Open Trip Bromo Sunrise & Savana Teletubbies 1D",
-        operatorName: "Pesona Nusantara Tour (Malang)",
-        departureDate: "2026-10-18",
-        meetingPoint: "Stasiun Malang Kota Baru Pintu Timur",
-        totalPax: 2,
-        totalAmount: 900000,
-        paymentStatus: "PAID",
-        agentSlug: "bromo-overland",
-        packageSlug: "bromo-sunrise-savana",
-        createdAt: new Date().toISOString(),
-      });
-      setBookings(updated);
-      setClaimCode("");
-      showToast(`Pesanan ${code} berhasil ditautkan ke Akun Wisatawan Anda!`);
+      showToast(json?.error || `Kode pesanan ${code} tidak ditemukan atau bukan milik akun Anda.`);
+    } catch {
+      showToast("Gagal memeriksa kode pesanan. Silakan coba lagi.");
     } finally {
       setClaimLoading(false);
     }
   };
 
-  const handleAddTraveler = (e: React.FormEvent) => {
+  const handleAddTraveler = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trvName.trim() || !/^[0-9]{16}$/.test(trvNik.trim())) {
       showToast("Nama lengkap dan 16 digit angka NIK wajib diisi dengan benar.");
       return;
     }
 
+    let insertedId = `trv-${Date.now()}`;
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        const { data: created } = await (supabase.from("saved_passengers") as any)
+          .insert({
+            customer_id: user.id,
+            full_name: trvName.trim(),
+            id_card_number: trvNik.trim(),
+            gender: trvGender,
+            phone_number: trvPhone.trim() || customer.phoneNumber,
+            emergency_contact: trvEmergency.trim() || `${customer.phoneNumber} (${customer.fullName})`,
+            special_notes: trvNotes.trim() || "Tidak ada catatan khusus",
+          })
+          .select("id")
+          .single();
+        if (created?.id) insertedId = created.id;
+      }
+    } catch {
+      // Non-blocking fallback for local cache
+    }
+
     const newItem: SavedTravelerItem = {
-      id: `trv-${Date.now()}`,
+      id: insertedId,
       fullName: trvName.trim(),
       idCardNumber: trvNik.trim(),
       gender: trvGender,
@@ -247,7 +298,20 @@ export default function CustomerAccountPage() {
     showToast(`${newItem.fullName} ditambahkan ke Daftar Penumpang Tersimpan!`);
   };
 
-  const handleDeleteTraveler = (id: string) => {
+  const handleDeleteTraveler = async (id: string) => {
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        await (supabase.from("saved_passengers") as any)
+          .delete()
+          .eq("id", id)
+          .eq("customer_id", user.id);
+      }
+    } catch {
+      // Ignore if local id
+    }
     const next = travelers.filter((t) => t.id !== id);
     setTravelers(next);
     saveSavedTravelers(next);
@@ -257,17 +321,38 @@ export default function CustomerAccountPage() {
   const handleRemoveWishlist = (slug: string) => {
     const next = wishlistSlugs.filter((s) => s !== slug);
     setWishlistSlugs(next);
+    setWishlistPackages((prev) => prev.filter((p) => p.slug !== slug));
     saveCustomerWishlist(next);
     showToast("Paket dihapus dari Wishlist Anda.");
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nextName = profName.trim() || customer.fullName;
+    const nextPhone = profPhone.trim() || customer.phoneNumber;
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        await (supabase.from("profiles") as any)
+          .update({
+            full_name: nextName,
+            phone_number: nextPhone,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", user.id);
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+
     const updated: CustomerProfileSession = {
       ...customer,
-      fullName: profName.trim() || customer.fullName,
+      fullName: nextName,
       email: profEmail.trim() || customer.email,
-      phoneNumber: profPhone.trim() || customer.phoneNumber,
+      phoneNumber: nextPhone,
       city: profCity.trim() || "Yogyakarta",
       whatsappReminderEnabled: profWaReminder,
     };
@@ -291,7 +376,6 @@ export default function CustomerAccountPage() {
     return b.paymentStatus === bookingFilter;
   });
 
-  const wishlistPackages = CATALOG_PACKAGES.filter((p) => wishlistSlugs.includes(p.slug));
   const paidCount = bookings.filter((b) => b.paymentStatus === "PAID").length;
   const unpaidCount = bookings.filter((b) => b.paymentStatus === "UNPAID").length;
 
@@ -881,8 +965,14 @@ export default function CustomerAccountPage() {
                     <div>
                       <div className="relative h-44">
                         <img
-                          src={pkg.thumbnail_url}
+                          src={pkg.thumbnail_url || "/images/trips/borobudur-merapi.jpg"}
                           alt={pkg.title}
+                          onError={(e) => {
+                            if (!e.currentTarget.dataset.fallbackApplied) {
+                              e.currentTarget.dataset.fallbackApplied = "1";
+                              e.currentTarget.src = "/images/trips/borobudur-merapi.jpg";
+                            }
+                          }}
                           className="w-full h-full object-cover"
                         />
                         <button
