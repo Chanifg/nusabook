@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminServiceClient } from "@/lib/admin/auth";
+import { isSuperAdminRole } from "@/lib/auth/guards";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 export const metadata: Metadata = {
@@ -26,17 +27,25 @@ export default async function AdminLayout({
     redirect("/login?redirect=/admin");
   }
 
-  const { data: profile } = (await supabase
+  const db = createAdminServiceClient() || supabase;
+  const { data: profile } = (await db
     .from("profiles")
     .select("full_name, phone_number, role")
     .eq("id", user.id)
     .maybeSingle()) as any;
 
-  if (profile?.role !== "superadmin") {
+  if (!profile?.role) {
+    redirect("/login?redirect=/admin");
+  }
+
+  if (profile.role === "customer") {
+    redirect("/account");
+  }
+
+  if (!isSuperAdminRole(profile.role)) {
     redirect("/dashboard");
   }
 
-  const db = createAdminServiceClient() || supabase;
   const [unverifiedRes, pendingPayoutRes, pendingPaymentRes] = await Promise.all([
     db
       .from("travel_agents")
@@ -67,6 +76,7 @@ export default async function AdminLayout({
       adminName={adminName}
       adminEmail={user.email || ""}
       initials={initials}
+      userRole={profile?.role || "super_admin"}
       pendingKycCount={unverifiedRes.count || 0}
       pendingPayoutCount={pendingPayoutRes.count || 0}
       pendingPaymentCount={pendingPaymentRes.count || 0}

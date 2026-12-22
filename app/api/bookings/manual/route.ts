@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { processManualBooking } from "@/lib/bookings/manual-booking";
-import { requireAgentOwner } from "@/lib/auth/guards";
+import { isSuperAdminRole, requireAgentOwner } from "@/lib/auth/guards";
 import { getServerDbClient } from "@/lib/supabase/admin";
 import { isScheduleDeparturePast, PLATFORM_FEE_RATE } from "@/lib/payment/pricing";
 
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
         }
 
         if (
-          guard.role !== "superadmin" &&
+          !isSuperAdminRole(guard.role) &&
           schedule.tour_packages?.agent_id !== targetAgentId
         ) {
           throw new Error("Akses ditolak: Jadwal bukan milik agen Anda.");

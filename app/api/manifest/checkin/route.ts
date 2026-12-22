@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAgentOwner } from "@/lib/auth/guards";
+import { isSuperAdminRole, requireAgentOwner } from "@/lib/auth/guards";
 import { getServerDbClient } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     }
 
     if (
-      guard.role !== "superadmin" &&
+      !isSuperAdminRole(guard.role) &&
       (!passenger.bookings || passenger.bookings.agent_id !== guard.agentId)
     ) {
       return NextResponse.json(

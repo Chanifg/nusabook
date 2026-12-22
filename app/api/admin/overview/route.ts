@@ -11,7 +11,7 @@ export async function GET() {
       );
     }
 
-    const data = await loadAdminDashboardData();
+    const data = await loadAdminDashboardData(auth.userId);
     return NextResponse.json({ success: true, data });
   } catch (err: any) {
     return NextResponse.json(

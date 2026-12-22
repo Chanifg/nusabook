@@ -56,12 +56,12 @@ export function getPlatformPaymentAccounts(): PlatformPaymentAccounts {
   return {
     qris: {
       merchantName:
-        process.env.NEXT_PUBLIC_PLATFORM_QRIS_MERCHANT || "Nusabook Indonesia",
+        process.env.NEXT_PUBLIC_PLATFORM_QRIS_MERCHANT || "MBL760134*Gerai NA",
       nmid:
-        process.env.NEXT_PUBLIC_PLATFORM_QRIS_NMID || "ID1026000012345",
+        process.env.NEXT_PUBLIC_PLATFORM_QRIS_NMID || "ID1024321643065",
       imageUrl:
         process.env.NEXT_PUBLIC_PLATFORM_QRIS_IMAGE_URL ||
-        "https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=NUSABOOK-QRIS-PLATFORM",
+        "/images/qris-gerai-na.jpeg",
     },
     banks,
     verificationSlaText:

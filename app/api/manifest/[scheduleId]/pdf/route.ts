@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
-import { requireAgentOwner } from "@/lib/auth/guards";
+import { isSuperAdminRole, requireAgentOwner } from "@/lib/auth/guards";
 import { maskNik } from "@/lib/security/pdp-crypto";
 
 function escapeHtml(value: unknown): string {
@@ -69,7 +69,7 @@ export async function GET(
 
     if (schedule && schedule.tour_packages) {
       if (
-        guard.role !== "superadmin" &&
+        !isSuperAdminRole(guard.role) &&
         guard.agentId &&
         schedule.tour_packages.agent_id !== guard.agentId
       ) {
@@ -117,7 +117,7 @@ export async function GET(
         .eq("payment_status", "PAID")
         .order("created_at", { ascending: true });
 
-      if (guard.role !== "superadmin" && guard.agentId) {
+      if (!isSuperAdminRole(guard.role) && guard.agentId) {
         bookingsQuery = bookingsQuery.eq("agent_id", guard.agentId);
       }
 

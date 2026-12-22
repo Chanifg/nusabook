@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
-import { requireAgentOwner } from "@/lib/auth/guards";
+import { isSuperAdminRole, requireAgentOwner } from "@/lib/auth/guards";
 
 interface FinancialExportRow {
   no: number;
@@ -54,7 +54,7 @@ export async function GET() {
       .eq("payment_status", "PAID")
       .order("created_at", { ascending: false });
 
-    if (guard.role !== "superadmin" && guard.agentId) {
+    if (!isSuperAdminRole(guard.role) && guard.agentId) {
       bookingsQuery = bookingsQuery.eq("agent_id", guard.agentId);
     }
 

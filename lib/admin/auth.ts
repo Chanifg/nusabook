@@ -2,6 +2,7 @@ import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
 import { hasServiceRoleKey } from "@/lib/supabase/admin";
+import { isSuperAdminRole } from "@/lib/auth/guards";
 import { calculateSettlement } from "@/lib/admin/settlement";
 import {
   getInfrastructureStatus,
@@ -40,13 +41,14 @@ export async function requireSuperAdmin(): Promise<AdminAuthResult> {
     };
   }
 
-  const { data: profile } = (await supabase
+  const db = createAdminServiceClient() || supabase;
+  const { data: profile } = (await db
     .from("profiles")
     .select("full_name, role")
     .eq("id", user.id)
     .maybeSingle()) as any;
 
-  if (profile?.role !== "superadmin") {
+  if (!isSuperAdminRole(profile?.role)) {
     return {
       ok: false,
       status: 403,
@@ -116,6 +118,7 @@ export interface AdminBookingRecord {
   bookingCode: string;
   agentId: string;
   agentName: string;
+  tripTitle: string;
   customerName: string;
   customerEmail: string;
   paxCount: number;
@@ -133,10 +136,38 @@ export interface AdminBookingRecord {
   createdAt: string;
 }
 
+export interface AdminUserRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string;
+  role: string;
+  verificationStatus: "PENDING" | "VERIFIED" | "REJECTED";
+  verificationNotes: string | null;
+  verifiedAt: string | null;
+  bookingCount: number;
+  agentName: string | null;
+  createdAt: string;
+}
+
+export interface AdminActivityLogRecord {
+  id: string;
+  userId: string | null;
+  userName: string;
+  userEmail: string;
+  action: string;
+  description: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface AdminDashboardPayload {
+  currentUserId?: string;
   agents: AdminAgentRecord[];
   payouts: AdminPayoutRecord[];
   bookings: AdminBookingRecord[];
+  users: AdminUserRecord[];
+  activityLogs: AdminActivityLogRecord[];
   metrics: {
     totalAgents: number;
     verifiedAgents: number;
@@ -150,6 +181,8 @@ export interface AdminDashboardPayload {
     totalAgentEscrow: number;
     pendingPayoutCount: number;
     pendingPayoutAmount: number;
+    pendingUserVerificationCount: number;
+    waitingVerificationCount: number;
   };
   platformConfig: {
     platformFeePercent: number;
@@ -158,17 +191,30 @@ export interface AdminDashboardPayload {
     notificationProvider: string;
     pdpEncryptionEnabled: boolean;
   };
+  diagnostics?: {
+    warnings: string[];
+  };
   platformSettings: PlatformSettings;
   infrastructure: InfrastructureStatus;
   syncedAt: string;
 }
 
-export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
+export async function loadAdminDashboardData(
+  currentUserId?: string
+): Promise<AdminDashboardPayload> {
   const serviceClient = createAdminServiceClient();
   const db = serviceClient || (await createClient());
+  const warnings: string[] = [];
 
-  const [agentsRes, packagesRes, bookingsRes, payoutsRes, platformSettings] =
-    await Promise.all([
+  const [
+    agentsRes,
+    packagesRes,
+    initialBookingsRes,
+    payoutsRes,
+    initialProfilesRes,
+    logsRes,
+    platformSettings,
+  ] = await Promise.all([
     db
       .from("travel_agents")
       .select(
@@ -179,28 +225,96 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
     db
       .from("bookings")
       .select(
-        "id, booking_code, agent_id, customer_name, customer_email, total_pax, total_amount, unique_code, payable_amount, platform_fee, agent_payout_amount, payment_status, payment_method, payment_proof_url, payment_proof_uploaded_at, payment_rejection_reason, is_manual_entry, created_at"
+        "id, booking_code, agent_id, customer_id, customer_name, customer_email, total_pax, total_amount, platform_fee, agent_payout_amount, payment_status, payment_method, payment_proof_url, payment_proof_uploaded_at, payment_rejection_reason, is_manual_entry, created_at, trip_schedules(tour_packages(title))"
       )
       .order("created_at", { ascending: false })
       .limit(200),
     db
       .from("agent_payouts")
       .select(
-        "id, agent_id, amount, bank_name, bank_account_number, bank_account_name, status, bank_reference_number, requested_at, processed_at, notes"
+        "id, agent_id, amount, bank_destination_name, bank_destination_account, bank_destination_holder, status, requested_at, processed_at"
       )
       .order("requested_at", { ascending: false })
       .limit(100),
+    (db.from("profiles") as any)
+      .select("id, full_name, phone_number, role, verification_status, verification_notes, verified_at, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    (db.from("user_activity_logs") as any)
+      .select("id, user_id, user_email, action, description, metadata, created_at")
+      .order("created_at", { ascending: false })
+      .limit(150),
     getPlatformSettings(),
   ]);
 
+  let rawBookings = (initialBookingsRes.data || []) as any[];
+  if (initialBookingsRes.error) {
+    warnings.push(
+      `Kolom bukti bayar pada tabel bookings belum termigrasi (${initialBookingsRes.error.message}). Jalankan SQL migrasi QRIS Statis di Supabase SQL Editor.`
+    );
+    const fallbackBookingsRes = await db
+      .from("bookings")
+      .select(
+        "id, booking_code, agent_id, customer_id, customer_name, customer_email, total_pax, total_amount, platform_fee, agent_payout_amount, payment_status, payment_method, is_manual_entry, created_at, trip_schedules(tour_packages(title))"
+      )
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (!fallbackBookingsRes.error && Array.isArray(fallbackBookingsRes.data)) {
+      rawBookings = fallbackBookingsRes.data;
+    }
+  }
+
+  let rawProfiles = (initialProfilesRes?.data || []) as any[];
+  if (initialProfilesRes?.error) {
+    warnings.push(
+      `Kolom verifikasi pada tabel profiles belum termigrasi sepenuhnya (${initialProfilesRes.error.message}). Jalankan SQL migrasi Super Admin di Supabase SQL Editor.`
+    );
+    const fallbackProfilesRes = await (db.from("profiles") as any)
+      .select("id, full_name, phone_number, role, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (!fallbackProfilesRes.error && Array.isArray(fallbackProfilesRes.data)) {
+      rawProfiles = fallbackProfilesRes.data;
+    }
+  }
+
+  if (logsRes?.error) {
+    warnings.push(
+      `Tabel user_activity_logs belum terbaca (${logsRes.error.message}). Pastikan migrasi SQL Super Admin sudah dijalankan.`
+    );
+  }
+  if (!serviceClient) {
+    warnings.push(
+      "SUPABASE_SERVICE_ROLE_KEY belum diset di server; pembacaan lintas akun mengandalkan RLS PostgreSQL."
+    );
+  }
+
   const rawAgents = (agentsRes.data || []) as any[];
   const rawPackages = (packagesRes.data || []) as any[];
-  const rawBookings = (bookingsRes.data || []) as any[];
   const rawPayouts = (payoutsRes.data || []) as any[];
+  const rawLogs = (logsRes?.data || []) as any[];
+
+  const authEmailById = new Map<string, string>();
+  if (serviceClient) {
+    try {
+      const { data: listed } = await serviceClient.auth.admin.listUsers({
+        page: 1,
+        perPage: 200,
+      });
+      for (const u of listed?.users || []) {
+        if (u.id && u.email) authEmailById.set(u.id, u.email);
+      }
+    } catch {
+      // Optional auth email lookup
+    }
+  }
 
   const agentNameMap = new Map<string, string>();
+  const agentByOwnerMap = new Map<string, string>();
   const packageCountByAgent = new Map<string, number>();
   const bookingStatsByAgent = new Map<string, { count: number; gmv: number }>();
+  const bookingCountByCustomer = new Map<string, number>();
+  const bookingEmailByCustomer = new Map<string, string>();
 
   for (const pkg of rawPackages) {
     packageCountByAgent.set(
@@ -216,10 +330,20 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       count: prev.count + 1,
       gmv: prev.gmv + (isPaid ? Number(b.total_amount || 0) : 0),
     });
+    if (b.customer_id) {
+      bookingCountByCustomer.set(
+        b.customer_id,
+        (bookingCountByCustomer.get(b.customer_id) || 0) + 1
+      );
+      if (b.customer_email && !bookingEmailByCustomer.has(b.customer_id)) {
+        bookingEmailByCustomer.set(b.customer_id, b.customer_email);
+      }
+    }
   }
 
   const agents: AdminAgentRecord[] = rawAgents.map((a) => {
     agentNameMap.set(a.id, a.business_name);
+    if (a.owner_id) agentByOwnerMap.set(a.owner_id, a.business_name);
     const profileObj = Array.isArray(a.profiles) ? a.profiles[0] : a.profiles;
     const stats = bookingStatsByAgent.get(a.id) || { count: 0, gmv: 0 };
     return {
@@ -252,9 +376,9 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       amount,
       platformFee: settlement.platformFee,
       netPayout: settlement.netPayout,
-      bankName: p.bank_name,
-      bankAccountNumber: p.bank_account_number,
-      bankAccountName: p.bank_account_name,
+      bankName: p.bank_destination_name || p.bank_name || "-",
+      bankAccountNumber: p.bank_destination_account || p.bank_account_number || "-",
+      bankAccountName: p.bank_destination_holder || p.bank_account_name || "-",
       status: p.status,
       bankReferenceNumber: p.bank_reference_number || null,
       requestedAt: p.requested_at,
@@ -271,6 +395,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       bookingCode: b.booking_code,
       agentId: b.agent_id,
       agentName: agentNameMap.get(b.agent_id) || "Mitra Agen",
+      tripTitle: b.trip_schedules?.tour_packages?.title || "Paket Wisata Nusabook",
       customerName: b.customer_name,
       customerEmail: b.customer_email,
       paxCount: Number(b.total_pax || b.pax_count || 0),
@@ -280,7 +405,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       platformFee: Number(b.platform_fee || 0),
       agentPayoutAmount: Number(b.agent_payout_amount || 0),
       paymentStatus: b.payment_status,
-      paymentMethod: b.payment_method || null,
+      paymentMethod: b.payment_method || "QRIS",
       paymentProofUrl: b.payment_proof_url || null,
       paymentProofUploadedAt: b.payment_proof_uploaded_at || null,
       paymentRejectionReason: b.payment_rejection_reason || null,
@@ -289,16 +414,64 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
     };
   });
 
+  const profileNameMap = new Map<string, string>();
+  const logEmailByUserId = new Map<string, string>();
+  for (const l of rawLogs) {
+    if (l.user_id && l.user_email && !logEmailByUserId.has(l.user_id)) {
+      logEmailByUserId.set(l.user_id, l.user_email);
+    }
+  }
+
+  const users: AdminUserRecord[] = rawProfiles.map((u) => {
+    profileNameMap.set(u.id, u.full_name);
+    const resolvedEmail =
+      authEmailById.get(u.id) ||
+      bookingEmailByCustomer.get(u.id) ||
+      logEmailByUserId.get(u.id) ||
+      "-";
+    return {
+      id: u.id,
+      fullName: u.full_name || "Pengguna Nusabook",
+      email: resolvedEmail,
+      phoneNumber: u.phone_number || "-",
+      role: u.role || "customer",
+      verificationStatus:
+        u.verification_status === "VERIFIED" || u.verification_status === "REJECTED"
+          ? u.verification_status
+          : "PENDING",
+      verificationNotes: u.verification_notes || null,
+      verifiedAt: u.verified_at || null,
+      bookingCount: bookingCountByCustomer.get(u.id) || 0,
+      agentName: agentByOwnerMap.get(u.id) || null,
+      createdAt: u.created_at,
+    };
+  });
+
+  const activityLogs: AdminActivityLogRecord[] = rawLogs.map((l) => ({
+    id: l.id,
+    userId: l.user_id || null,
+    userName: (l.user_id && profileNameMap.get(l.user_id)) || l.user_email || "Sistem / Tamu",
+    userEmail: l.user_email || (l.user_id && authEmailById.get(l.user_id)) || "-",
+    action: l.action,
+    description: l.description,
+    metadata: l.metadata && typeof l.metadata === "object" ? l.metadata : {},
+    createdAt: l.created_at,
+  }));
+
   const paidList = bookings.filter((b) => b.paymentStatus === "PAID");
   const waitingPaymentList = bookings.filter(
     (b) => b.paymentStatus === "WAITING_VERIFICATION"
   );
   const pendingPayouts = payouts.filter((p) => p.status === "REQUESTED");
+  const pendingUsers = users.filter((u) => u.verificationStatus === "PENDING");
 
   return {
+    currentUserId,
     agents,
     payouts,
     bookings,
+    users,
+    activityLogs,
     metrics: {
       totalAgents: agents.length,
       verifiedAgents: agents.filter((a) => a.isVerified).length,
@@ -312,13 +485,20 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       totalAgentEscrow: paidList.reduce((acc, b) => acc + b.agentPayoutAmount, 0),
       pendingPayoutCount: pendingPayouts.length,
       pendingPayoutAmount: pendingPayouts.reduce((acc, p) => acc + p.amount, 0),
+      pendingUserVerificationCount: pendingUsers.length,
+      waitingVerificationCount: bookings.filter(
+        (b) => b.paymentStatus === "WAITING_VERIFICATION"
+      ).length,
     },
     platformConfig: {
       platformFeePercent: platformSettings.platformFeePercent,
       bookingTtlMinutes: platformSettings.bookingTtlMinutes,
-      paymentProvider: platformSettings.paymentMode,
+      paymentProvider: process.env.PAYMENT_PROVIDER || platformSettings.paymentMode || "static_qris",
       notificationProvider: process.env.NOTIFICATION_PROVIDER || "mock",
       pdpEncryptionEnabled: true,
+    },
+    diagnostics: {
+      warnings,
     },
     platformSettings,
     infrastructure: getInfrastructureStatus(),

@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminServiceClient, requireSuperAdmin } from "@/lib/admin/auth";
-import { bookingStore } from "@/lib/booking-store";
+import { requireSuperAdmin } from "@/lib/admin/auth";
+import { getServerDbClient } from "@/lib/supabase/admin";
 import { getNotificationProvider } from "@/lib/notifications";
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { buildEticketUrl } from "@/lib/config/site";
+import { logUserActivity } from "@/lib/activity/logger";
 
 export async function POST(
-  request: Request,
+  req: Request,
   { params }: { params: Promise<{ bookingCode: string }> }
 ) {
   try {
@@ -20,208 +18,247 @@ export async function POST(
       );
     }
 
-    const { bookingCode: identifier } = await params;
-    const body = await request.json().catch(() => ({}));
-    const action = body.action as
-      | "approve"
-      | "request_reupload"
-      | "reject_cancel"
-      | undefined;
+    const { bookingCode } = await params;
+    const body = await req.json().catch(() => ({}));
+    const rawAction = String(body.action || "").trim();
+    const action =
+      rawAction === "approve"
+        ? "approve"
+        : rawAction === "reject" ||
+            rawAction === "request_reupload" ||
+            rawAction === "reject_cancel"
+          ? "reject"
+          : "";
     const reason =
-      typeof body.reason === "string" && body.reason.trim()
-        ? body.reason.trim()
-        : null;
+      typeof body.reason === "string" ? body.reason.trim().slice(0, 400) : "";
+    const releaseQuota =
+      rawAction === "reject_cancel" || Boolean(body.releaseQuota);
 
-    if (
-      action !== "approve" &&
-      action !== "request_reupload" &&
-      action !== "reject_cancel"
-    ) {
+    if (!action) {
       return NextResponse.json(
         {
           success: false,
           error:
-            "Aksi tidak valid. Gunakan approve, request_reupload, atau reject_cancel.",
+            "Aksi tidak valid. Gunakan approve, reject, request_reupload, atau reject_cancel.",
         },
         { status: 400 }
       );
     }
 
-    const db = createAdminServiceClient() || (await createClient());
-    const lookupCol = UUID_REGEX.test(identifier) ? "id" : "booking_code";
+    if (action === "reject" && !reason && rawAction === "reject") {
+      return NextResponse.json(
+        { success: false, error: "Alasan penolakan bukti pembayaran wajib diisi." },
+        { status: 400 }
+      );
+    }
 
-    const { data: booking, error: fetchErr } = (await (db.from("bookings") as any)
+    const db = await getServerDbClient();
+    const { data: bookingMeta } = await (db.from("bookings") as any)
       .select(
-        "id, booking_code, schedule_id, total_pax, total_amount, payable_amount, payment_status, customer_name, customer_email, customer_whatsapp"
+        "id, schedule_id, total_pax, customer_id, customer_whatsapp, customer_email, customer_name, total_amount, payment_status, trip_schedules(tour_packages(title))"
       )
-      .eq(lookupCol, identifier)
-      .maybeSingle()) as any;
-
-    if (fetchErr) {
-      return NextResponse.json(
-        { success: false, error: fetchErr.message },
-        { status: 400 }
-      );
-    }
-
-    if (!booking) {
-      return NextResponse.json(
-        { success: false, error: "Data booking tidak ditemukan." },
-        { status: 404 }
-      );
-    }
-
-    if (
-      booking.payment_status === "PAID" ||
-      booking.payment_status === "CANCELLED" ||
-      booking.payment_status === "EXPIRED"
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: `Booking sudah berstatus ${booking.payment_status} dan tidak dapat diverifikasi ulang.`,
-        },
-        { status: 409 }
-      );
-    }
+      .eq("booking_code", bookingCode)
+      .maybeSingle();
 
     const nowIso = new Date().toISOString();
 
     if (action === "approve") {
-      const { error: updateErr } = await (db.from("bookings") as any)
-        .update({
-          payment_status: "PAID",
-          paid_at: nowIso,
-          payment_verified_by: auth.userId,
-          payment_verified_at: nowIso,
-          payment_rejection_reason: null,
-          updated_at: nowIso,
-        })
-        .eq("id", booking.id);
-
-      if (updateErr) {
-        return NextResponse.json(
-          { success: false, error: updateErr.message },
-          { status: 400 }
-        );
-      }
-
-      if (booking.schedule_id && booking.total_pax) {
-        await (db.rpc as any)("confirm_trip_quota", {
-          p_schedule_id: booking.schedule_id,
-          p_pax: booking.total_pax,
-        });
-      }
-
-      const memBooking = bookingStore.getBookingByCode(booking.booking_code);
-      if (memBooking) {
-        bookingStore.updateBookingStatus(booking.booking_code, "PAID");
-        bookingStore.confirmQuota(booking.schedule_id, booking.total_pax || 1);
-      }
-
-      try {
-        const notif = getNotificationProvider();
-        await notif.sendPaymentSuccess({
-          recipientPhone: booking.customer_whatsapp || "",
-          recipientEmail: booking.customer_email || "",
-          customerName: booking.customer_name || "Wisatawan",
-          bookingCode: booking.booking_code,
-          tripTitle: "Paket Wisata Nusabook",
-          eTicketUrl: `/bookings/${booking.booking_code}`,
-        });
-      } catch {
-        // Non-blocking notification
-      }
-
-      return NextResponse.json({
-        success: true,
-        message: `Pembayaran ${booking.booking_code} disetujui (PAID). Kuota dikonfirmasi dan E-Ticket aktif.`,
-        status: "PAID",
-        verifiedAt: nowIso,
-      });
-    }
-
-    if (action === "request_reupload") {
-      const extendedExpiry = new Date(Date.now() + 20 * 60 * 1000).toISOString();
-      const rejectionMsg =
-        reason ||
-        "Bukti transfer belum sesuai atau tidak terbaca. Silakan unggah ulang bukti transfer yang valid.";
-
-      const { error: updateErr } = await (db.from("bookings") as any)
-        .update({
-          payment_status: "UNPAID",
-          payment_expired_at: extendedExpiry,
-          payment_rejection_reason: rejectionMsg,
-          updated_at: nowIso,
-        })
-        .eq("id", booking.id);
-
-      if (updateErr) {
-        return NextResponse.json(
-          { success: false, error: updateErr.message },
-          { status: 400 }
-        );
-      }
-
-      const memBooking = bookingStore.getBookingByCode(booking.booking_code);
-      if (memBooking) {
-        bookingStore.updateBookingStatus(booking.booking_code, "UNPAID");
-      }
-
-      return NextResponse.json({
-        success: true,
-        message: `Booking ${booking.booking_code} dikembalikan ke UNPAID (+20 menit) untuk unggah ulang bukti.`,
-        status: "UNPAID",
-        reason: rejectionMsg,
-      });
-    }
-
-    // reject_cancel
-    const cancelReason =
-      reason || "Pembayaran ditolak oleh Super Admin dan pesanan dibatalkan.";
-
-    const { error: cancelErr } = await (db.from("bookings") as any)
-      .update({
-        payment_status: "CANCELLED",
-        payment_rejection_reason: cancelReason,
-        payment_verified_by: auth.userId,
-        payment_verified_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq("id", booking.id);
-
-    if (cancelErr) {
-      return NextResponse.json(
-        { success: false, error: cancelErr.message },
-        { status: 400 }
+      const { data: rpcResult, error: rpcErr } = await (db.rpc as any)(
+        "approve_static_qris_payment_atomic",
+        {
+          p_booking_code: bookingCode,
+          p_admin_id: auth.userId,
+          p_notes: reason || `Disetujui oleh ${auth.fullName}`,
+        }
       );
-    }
 
-    if (booking.schedule_id && booking.total_pax) {
-      await (db.rpc as any)("release_trip_quota", {
-        p_schedule_id: booking.schedule_id,
-        p_pax: booking.total_pax,
+      let ticketCode: string | null = rpcResult?.ticketCode || null;
+      let alreadyProcessed = Boolean(rpcResult?.alreadyProcessed);
+
+      if (rpcErr) {
+        if (!bookingMeta) {
+          return NextResponse.json(
+            { success: false, error: "Pesanan tidak ditemukan." },
+            { status: 404 }
+          );
+        }
+        if (bookingMeta.payment_status === "PAID") {
+          alreadyProcessed = true;
+        } else {
+          const { error: updErr } = await (db.from("bookings") as any)
+            .update({
+              payment_status: "PAID",
+              paid_at: nowIso,
+              payment_verified_by: auth.userId,
+              payment_verified_at: nowIso,
+              payment_rejection_reason: null,
+              updated_at: nowIso,
+            })
+            .eq("id", bookingMeta.id);
+
+          if (updErr) {
+            return NextResponse.json(
+              { success: false, error: `Gagal menyetujui pembayaran: ${updErr.message}` },
+              { status: 500 }
+            );
+          }
+
+          if (bookingMeta.schedule_id && bookingMeta.total_pax) {
+            await (db.rpc as any)("confirm_trip_quota", {
+              p_schedule_id: bookingMeta.schedule_id,
+              p_pax: bookingMeta.total_pax,
+            });
+          }
+        }
+      } else if (!rpcResult?.ok) {
+        return NextResponse.json(
+          { success: false, error: rpcResult?.error || "Persetujuan pembayaran ditolak." },
+          { status: Number(rpcResult?.httpStatus || 400) }
+        );
+      }
+
+      await logUserActivity({
+        userId: bookingMeta?.customer_id || null,
+        userEmail: bookingMeta?.customer_email || null,
+        action: "PAYMENT_PAID",
+        description: `Pembayaran QRIS Statis ${bookingCode} disetujui Admin (${auth.fullName}) - E-Tiket ${ticketCode || "terbit"}`,
+        metadata: {
+          bookingCode,
+          ticketCode,
+          verifiedBy: auth.userId,
+          totalAmount: Number(bookingMeta?.total_amount || 0),
+        },
+      });
+
+      if (bookingMeta && !alreadyProcessed) {
+        try {
+          const tripTitle =
+            bookingMeta.trip_schedules?.tour_packages?.title ||
+            "Paket Wisata Nusabook";
+          const notificationProvider = getNotificationProvider();
+          await notificationProvider.sendPaymentSuccess({
+            recipientPhone: bookingMeta.customer_whatsapp || "",
+            recipientEmail: bookingMeta.customer_email || undefined,
+            customerName: bookingMeta.customer_name || "Wisatawan Nusabook",
+            bookingCode,
+            tripTitle,
+            eTicketUrl: buildEticketUrl(bookingCode),
+          });
+        } catch {
+          // Non-blocking notification failure
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        bookingCode,
+        status: "PAID",
+        ticketCode,
+        alreadyProcessed,
+        verifiedAt: nowIso,
+        message: alreadyProcessed
+          ? `Pesanan ${bookingCode} sudah berstatus PAID (idempotent).`
+          : `Pembayaran ${bookingCode} disetujui! Kuota terkunci dan E-Tiket ${ticketCode || ""} diterbitkan.`,
       });
     }
 
-    const memBooking = bookingStore.getBookingByCode(booking.booking_code);
-    if (memBooking) {
-      bookingStore.updateBookingStatus(booking.booking_code, "CANCELLED");
-      bookingStore.releaseQuota(booking.schedule_id, booking.total_pax || 1);
+    const effectiveReason =
+      reason ||
+      (releaseQuota
+        ? "Pembayaran ditolak oleh Super Admin dan pesanan dibatalkan."
+        : "Bukti transfer belum sesuai atau tidak terbaca. Silakan unggah ulang bukti transfer yang valid.");
+
+    const { data: rejectResult, error: rejectErr } = await (db.rpc as any)(
+      "reject_static_qris_payment_atomic",
+      {
+        p_booking_code: bookingCode,
+        p_admin_id: auth.userId,
+        p_reason: effectiveReason,
+        p_cancel_and_release: releaseQuota,
+      }
+    );
+
+    let nextStatus = releaseQuota ? "CANCELLED" : "UNPAID";
+    let quotaReleased = releaseQuota;
+
+    if (rejectErr) {
+      if (!bookingMeta) {
+        return NextResponse.json(
+          { success: false, error: "Pesanan tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+
+      const updateFields: Record<string, any> = {
+        payment_status: nextStatus,
+        payment_rejection_reason: effectiveReason,
+        payment_verified_by: auth.userId,
+        updated_at: nowIso,
+      };
+      if (releaseQuota) {
+        updateFields.payment_verified_at = nowIso;
+      } else {
+        updateFields.payment_expired_at = new Date(
+          Date.now() + 20 * 60 * 1000
+        ).toISOString();
+      }
+
+      const { error: fallbackErr } = await (db.from("bookings") as any)
+        .update(updateFields)
+        .eq("id", bookingMeta.id);
+
+      if (fallbackErr) {
+        return NextResponse.json(
+          { success: false, error: `Gagal menolak bukti pembayaran: ${fallbackErr.message}` },
+          { status: 500 }
+        );
+      }
+
+      if (releaseQuota && bookingMeta.schedule_id && bookingMeta.total_pax) {
+        await (db.rpc as any)("release_trip_quota", {
+          p_schedule_id: bookingMeta.schedule_id,
+          p_pax: bookingMeta.total_pax,
+        });
+      }
+    } else if (!rejectResult?.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: rejectResult?.error || "Penolakan bukti bayar gagal diproses.",
+        },
+        { status: Number(rejectResult?.httpStatus || 400) }
+      );
+    } else {
+      nextStatus = rejectResult.status;
+      quotaReleased = Boolean(rejectResult.quotaReleased);
     }
+
+    await logUserActivity({
+      userId: bookingMeta?.customer_id || null,
+      userEmail: bookingMeta?.customer_email || null,
+      action: "PAYMENT_PROOF_REJECTED",
+      description: `Bukti bayar ${bookingCode} ditolak Admin (${auth.fullName}): ${effectiveReason}`,
+      metadata: {
+        bookingCode,
+        nextStatus,
+        quotaReleased,
+        rejectedBy: auth.userId,
+      },
+    });
 
     return NextResponse.json({
       success: true,
-      message: `Booking ${booking.booking_code} ditolak dan dibatalkan. Kuota kursi telah dilepas kembali.`,
-      status: "CANCELLED",
-      reason: cancelReason,
+      bookingCode,
+      status: nextStatus,
+      quotaReleased,
+      reason: effectiveReason,
+      message: quotaReleased
+        ? `Pembayaran ${bookingCode} ditolak dan kuota kursi dilepaskan kembali (CANCELLED).`
+        : `Bukti bayar ${bookingCode} ditolak (${effectiveReason}). Pelanggan dapat mengunggah ulang bukti baru sebelum waktu habis.`,
     });
   } catch (err: any) {
     return NextResponse.json(
-      {
-        success: false,
-        error: err?.message || "Gagal memproses verifikasi pembayaran.",
-      },
+      { success: false, error: err?.message || "Gagal memproses verifikasi pembayaran." },
       { status: 500 }
     );
   }

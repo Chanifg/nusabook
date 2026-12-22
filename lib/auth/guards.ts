@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
 
 export interface AuthGuardSuccess {
   ok: true;
@@ -11,6 +12,10 @@ export interface AuthGuardSuccess {
 export interface AuthGuardFailure {
   ok: false;
   response: NextResponse;
+}
+
+export function isSuperAdminRole(role?: string | null): boolean {
+  return role === "superadmin" || role === "super_admin";
 }
 
 export async function requireAuthenticatedUser(): Promise<AuthGuardSuccess | AuthGuardFailure> {
@@ -30,7 +35,8 @@ export async function requireAuthenticatedUser(): Promise<AuthGuardSuccess | Aut
     };
   }
 
-  const { data: profile } = (await supabase
+  const db = hasServiceRoleKey() ? createAdminClient() : supabase;
+  const { data: profile } = (await db
     .from("profiles")
     .select("role")
     .eq("id", user.id)
@@ -47,7 +53,7 @@ export async function requireSuperAdmin(): Promise<AuthGuardSuccess | AuthGuardF
   const auth = await requireAuthenticatedUser();
   if (!auth.ok) return auth;
 
-  if (auth.role !== "superadmin") {
+  if (!isSuperAdminRole(auth.role)) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -66,7 +72,7 @@ export async function requireAgentOwner(
   const auth = await requireAuthenticatedUser();
   if (!auth.ok) return auth;
 
-  if (auth.role === "superadmin" && !expectedAgentId) {
+  if (isSuperAdminRole(auth.role) && !expectedAgentId) {
     return auth;
   }
 
@@ -87,7 +93,7 @@ export async function requireAgentOwner(
     };
   }
 
-  if (expectedAgentId && agent.id !== expectedAgentId && auth.role !== "superadmin") {
+  if (expectedAgentId && agent.id !== expectedAgentId && !isSuperAdminRole(auth.role)) {
     return {
       ok: false,
       response: NextResponse.json(

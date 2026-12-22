@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isSuperAdminRole } from "@/lib/auth/guards";
 import {
   extractBookingTokenFromRequest,
   verifyBookingToken,
@@ -44,7 +45,7 @@ export async function authorizeBookingAccess(
       .eq("id", user.id)
       .maybeSingle()) as { data: { role?: string } | null };
 
-    if (profile?.role === "superadmin") {
+    if (isSuperAdminRole(profile?.role)) {
       return { authorized: true, mode: "superadmin" };
     }
 

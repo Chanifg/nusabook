@@ -10,6 +10,7 @@ import type { UserRole } from "@/types/database.types";
 
 const VALID_ROLES: UserRole[] = [
   "superadmin",
+  "super_admin",
   "agent_owner",
   "agent_staff",
   "customer",
@@ -26,7 +27,7 @@ function isSafeInternalRedirect(target: string | null): target is string {
 function resolveRoleRedirect(role: UserRole, redirectTarget: string | null): string {
   const safeTarget = isSafeInternalRedirect(redirectTarget) ? redirectTarget : null;
 
-  if (role === "superadmin") {
+  if (role === "superadmin" || role === "super_admin") {
     if (safeTarget && !safeTarget.startsWith("/account")) {
       return safeTarget;
     }
@@ -76,7 +77,8 @@ export default function LoginPage() {
       userId: string,
       userEmail: string | undefined,
       metadataRole: unknown,
-      target: string | null
+      target: string | null,
+      recordActivity = false
     ): Promise<boolean> => {
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
@@ -108,6 +110,19 @@ export default function LoginPage() {
           role: "customer",
           whatsappReminderEnabled: true,
         });
+      }
+
+      if (recordActivity) {
+        fetch("/api/activity-log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({
+            action: "LOGIN",
+            description: `Pengguna masuk sebagai ${resolvedRole}`,
+            metadata: { role: resolvedRole },
+          }),
+        }).catch(() => null);
       }
 
       router.replace(resolveRoleRedirect(resolvedRole, target));
@@ -211,7 +226,8 @@ export default function LoginPage() {
         data.user.id,
         data.user.email,
         data.user.user_metadata?.role,
-        redirectTarget
+        redirectTarget,
+        true
       );
 
       if (!routed) {

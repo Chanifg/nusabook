@@ -159,6 +159,7 @@ export function EscrowView({
         <div className="flex items-center gap-2 flex-wrap">
           <a
             href="/api/financials/export"
+            download="laporan-keuangan-nusabook.csv"
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-colors"
           >
             <MaterialIcon name="table_chart" className="text-base" />

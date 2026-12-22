@@ -63,9 +63,17 @@ export default function ETicketPage({
   const [agentWhatsapp, setAgentWhatsapp] = useState<string>(SITE_CONFIG.csWhatsapp);
   const [ticketCode, setTicketCode] = useState<string | null>(null);
   const [accessError, setAccessError] = useState<string | null>(null);
+  const [searchTokenSuffix, setSearchTokenSuffix] = useState<string>("");
 
   useEffect(() => {
     let isMounted = true;
+    const urlToken =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("token") || ""
+        : "";
+    if (urlToken) {
+      setSearchTokenSuffix(`?token=${encodeURIComponent(urlToken)}`);
+    }
     async function loadBooking() {
       try {
         const supabase = createClient();
@@ -366,18 +374,22 @@ export default function ETicketPage({
                     className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
                       paymentStatus === "PAID_AFTER_EXPIRED"
                         ? "bg-amber-50 text-amber-700"
-                        : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
-                          ? "bg-error-container text-on-error-container"
-                          : "bg-secondary-fixed text-secondary"
+                        : paymentStatus === "WAITING_VERIFICATION"
+                          ? "bg-sky-50 text-sky-700"
+                          : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                            ? "bg-error-container text-on-error-container"
+                            : "bg-secondary-fixed text-secondary"
                     }`}
                   >
                     <MaterialIcon
                       name={
                         paymentStatus === "PAID_AFTER_EXPIRED"
                           ? "currency_exchange"
-                          : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
-                            ? "event_busy"
-                            : "schedule"
+                          : paymentStatus === "WAITING_VERIFICATION"
+                            ? "hourglass_top"
+                            : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                              ? "event_busy"
+                              : "schedule"
                       }
                       className="text-[28px]"
                     />
@@ -389,28 +401,39 @@ export default function ETicketPage({
                     <h2 className="font-headline-md text-headline-md text-primary font-bold">
                       {paymentStatus === "PAID_AFTER_EXPIRED"
                         ? "Pembayaran Masuk Setelah Batas Waktu Habis"
-                        : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
-                          ? "Pesanan Kadaluarsa & Kuota Telah Dilepas"
-                          : "Menunggu Pelunasan Pembayaran"}
+                        : paymentStatus === "WAITING_VERIFICATION"
+                          ? "Bukti Pembayaran Sedang Diverifikasi Admin"
+                          : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                            ? "Pesanan Kadaluarsa & Kuota Telah Dilepas"
+                            : "Menunggu Pelunasan Pembayaran"}
                     </h2>
                     <p className="font-body-regular text-body-regular text-on-surface-variant">
                       {paymentStatus === "PAID_AFTER_EXPIRED"
                         ? `Dana Anda untuk kode booking ${bookingCode} tercatat masuk setelah batas waktu QRIS 20 menit berakhir sehingga kursi telah dilepas kembali ke sistem. Tim Admin & Mitra akan memproses peninjauan penjadwalan ulang atau refund penuh.`
-                        : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
-                          ? `Batas waktu pembayaran untuk kode ${bookingCode} telah berakhir dan kuota kursi dilepas kembali agar dapat dipesan wisatawan lain. E-Tiket tidak diterbitkan.`
-                          : `E-Tiket resmi untuk kode ${bookingCode} hanya terbit otomatis setelah pembayaran lunas terverifikasi.`}
+                        : paymentStatus === "WAITING_VERIFICATION"
+                          ? `Bukti pembayaran QRIS untuk kode ${bookingCode} sudah kami terima. E-Tiket resmi akan otomatis terbit segera setelah Admin / Super Admin menyetujui verifikasi.`
+                          : paymentStatus === "EXPIRED" || paymentStatus === "CANCELLED"
+                            ? `Batas waktu pembayaran untuk kode ${bookingCode} telah berakhir dan kuota kursi dilepas kembali agar dapat dipesan wisatawan lain. E-Tiket tidak diterbitkan.`
+                            : `E-Tiket resmi untuk kode ${bookingCode} hanya terbit otomatis setelah pembayaran lunas terverifikasi.`}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-space-sm pt-2">
-                  {paymentStatus === "UNPAID" && (
+                  {(paymentStatus === "UNPAID" || paymentStatus === "WAITING_VERIFICATION") && (
                     <Link
-                      href={`/bookings/${bookingCode}/payment`}
+                      href={`/bookings/${bookingCode}/payment${searchTokenSuffix}`}
                       className="inline-flex items-center gap-1.5 bg-secondary-container hover:bg-secondary text-on-secondary px-space-md py-2.5 rounded-xl font-body-semibold text-body-semibold font-bold shadow-sm transition-colors"
                     >
-                      <MaterialIcon name="payments" className="text-[18px]" />
-                      <span>Lanjutkan Pembayaran</span>
+                      <MaterialIcon
+                        name={paymentStatus === "WAITING_VERIFICATION" ? "hourglass_top" : "payments"}
+                        className="text-[18px]"
+                      />
+                      <span>
+                        {paymentStatus === "WAITING_VERIFICATION"
+                          ? "Lihat Status Verifikasi"
+                          : "Lanjutkan Pembayaran"}
+                      </span>
                     </Link>
                   )}
                   {paymentStatus === "PAID_AFTER_EXPIRED" && (
