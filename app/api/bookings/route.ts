@@ -16,6 +16,10 @@ import {
   signBookingToken,
 } from "@/lib/security/booking-token";
 import { buildEticketUrl } from "@/lib/config/site";
+import {
+  resolveLocalDevSchedule,
+  saveLocalDevBookingRecord,
+} from "@/lib/local-dev-fixture";
 
 function attachBookingAccessCookie(
   response: NextResponse,
@@ -174,7 +178,13 @@ export async function POST(request: Request) {
     }
 
     // 3. Authoritative DB Pricing & Active Schedule Verification
-    const pricing = await resolveSchedulePricing(String(scheduleId), numPax);
+    let pricing = await resolveSchedulePricing(String(scheduleId), numPax);
+    const localDevResolved = !pricing
+      ? resolveLocalDevSchedule(String(scheduleId), numPax)
+      : null;
+    if (!pricing && localDevResolved) {
+      pricing = localDevResolved.pricing;
+    }
     if (!pricing) {
       return NextResponse.json(
         { error: "Jadwal atau paket wisata tidak ditemukan atau sedang tidak aktif." },
@@ -249,36 +259,38 @@ export async function POST(request: Request) {
       expiryMinutes: ttlMinutes,
     };
 
-    const { data: txResult, error: txError } = await (supabase.rpc as any)(
-      "create_booking_with_payment_atomic",
-      {
-        p_booking_id: bookingId,
-        p_booking_code: bookingCode,
-        p_agent_id: agentId,
-        p_schedule_id: scheduleId,
-        p_customer_id: resolvedCustomerId,
-        p_customer_name: String(customerName).trim(),
-        p_customer_email: String(customerEmail).trim(),
-        p_customer_whatsapp: String(customerWhatsapp).trim(),
-        p_total_pax: numPax,
-        p_price_per_pax: pricePerPax,
-        p_total_amount: totalAmount,
-        p_platform_fee: platformFee,
-        p_agent_payout_amount: agentPayoutAmount,
-        p_payment_provider: paymentGateway.name,
-        p_payment_method: targetMethod,
-        p_external_id: pendingExternalId,
-        p_payment_reference: pendingExternalId,
-        p_qris_url: null,
-        p_checkout_url: null,
-        p_instructions: [],
-        p_payment_expired_at: provisionalExpiry,
-        p_idempotency_key: idempotencyKey,
-        p_passengers: passengerRows,
-        p_raw_request: invoiceRequestPayload,
-        p_raw_response: { pending: true },
-      }
-    );
+    const { data: txResult, error: txError } = localDevResolved
+      ? { data: { ok: true }, error: null }
+      : await (supabase.rpc as any)(
+          "create_booking_with_payment_atomic",
+          {
+            p_booking_id: bookingId,
+            p_booking_code: bookingCode,
+            p_agent_id: agentId,
+            p_schedule_id: scheduleId,
+            p_customer_id: resolvedCustomerId,
+            p_customer_name: String(customerName).trim(),
+            p_customer_email: String(customerEmail).trim(),
+            p_customer_whatsapp: String(customerWhatsapp).trim(),
+            p_total_pax: numPax,
+            p_price_per_pax: pricePerPax,
+            p_total_amount: totalAmount,
+            p_platform_fee: platformFee,
+            p_agent_payout_amount: agentPayoutAmount,
+            p_payment_provider: paymentGateway.name,
+            p_payment_method: targetMethod,
+            p_external_id: pendingExternalId,
+            p_payment_reference: pendingExternalId,
+            p_qris_url: null,
+            p_checkout_url: null,
+            p_instructions: [],
+            p_payment_expired_at: provisionalExpiry,
+            p_idempotency_key: idempotencyKey,
+            p_passengers: passengerRows,
+            p_raw_request: invoiceRequestPayload,
+            p_raw_response: { pending: true },
+          }
+        );
 
     if (txError) {
       return NextResponse.json(
@@ -300,25 +312,27 @@ export async function POST(request: Request) {
     try {
       invoice = await paymentGateway.createInvoice(invoiceRequestPayload);
     } catch (gatewayErr: any) {
-      // Immediately release reserved quota & log gateway failure
-      await (supabase.rpc as any)("expire_booking_atomic", {
-        p_booking_code: bookingCode,
-        p_provider: paymentGateway.name,
-        p_raw_payload: {
-          stage: "createInvoice",
-          error: gatewayErr?.message || "Gateway invoice creation failed",
-        },
-      });
-      await (supabase.from("payment_logs") as any).insert({
-        booking_id: bookingId,
-        order_code: bookingCode,
-        reference_id: pendingExternalId,
-        event_type: "INVOICE_FAILED",
-        provider: paymentGateway.name,
-        http_status: 502,
-        raw_payload: invoiceRequestPayload,
-        notes: gatewayErr?.message || "Gateway timeout or HTTP error",
-      });
+      if (!localDevResolved) {
+        // Immediately release reserved quota & log gateway failure
+        await (supabase.rpc as any)("expire_booking_atomic", {
+          p_booking_code: bookingCode,
+          p_provider: paymentGateway.name,
+          p_raw_payload: {
+            stage: "createInvoice",
+            error: gatewayErr?.message || "Gateway invoice creation failed",
+          },
+        });
+        await (supabase.from("payment_logs") as any).insert({
+          booking_id: bookingId,
+          order_code: bookingCode,
+          reference_id: pendingExternalId,
+          event_type: "INVOICE_FAILED",
+          provider: paymentGateway.name,
+          http_status: 502,
+          raw_payload: invoiceRequestPayload,
+          notes: gatewayErr?.message || "Gateway timeout or HTTP error",
+        });
+      }
 
       return NextResponse.json(
         {
@@ -328,6 +342,79 @@ export async function POST(request: Request) {
         },
         { status: 502 }
       );
+    }
+
+    if (localDevResolved) {
+      const accessToken = signBookingToken(bookingCode);
+      const nowIso = new Date().toISOString();
+      saveLocalDevBookingRecord({
+        id: bookingId,
+        booking_code: bookingCode,
+        agent_id: agentId,
+        schedule_id: scheduleId,
+        customer_id: resolvedCustomerId,
+        customer_name: String(customerName).trim(),
+        customer_email: String(customerEmail).trim(),
+        customer_whatsapp: String(customerWhatsapp).trim(),
+        total_pax: numPax,
+        price_per_pax: pricePerPax,
+        total_amount: totalAmount,
+        unique_code: uniqueCode,
+        payable_amount: payableAmount,
+        platform_fee: platformFee,
+        agent_payout_amount: agentPayoutAmount,
+        payment_status: "UNPAID",
+        payment_method: invoice.paymentMethod || targetMethod,
+        payment_reference: invoice.invoiceId,
+        payment_expired_at: invoice.expiresAt,
+        pickup_location: body.pickupLocation || localDevResolved.pkg.meeting_point || null,
+        created_at: nowIso,
+        updated_at: nowIso,
+        travel_agents: localDevResolved.agent,
+        trip_schedules: {
+          ...localDevResolved.schedule,
+          tour_packages: localDevResolved.pkg,
+        },
+        booking_passengers: passengerRows,
+        payments: [
+          {
+            id: crypto.randomUUID(),
+            booking_id: bookingId,
+            payment_method: invoice.paymentMethod || targetMethod,
+            external_id: invoice.invoiceId,
+            payment_reference: invoice.invoiceId,
+            qris_url: invoice.qrCodeUrl || null,
+            checkout_url: invoice.paymentUrl || null,
+            instructions: invoice.instructions || [],
+            expires_at: invoice.expiresAt,
+          },
+        ],
+        e_tickets: [],
+      });
+
+      const res = NextResponse.json(
+        {
+          success: true,
+          bookingCode,
+          bookingId,
+          uniqueCode,
+          payableAmount,
+          accessToken,
+          invoice: {
+            invoiceId: invoice.invoiceId,
+            bookingCode,
+            qrCodeUrl: invoice.qrCodeUrl,
+            paymentUrl: invoice.paymentUrl,
+            instructions: invoice.instructions,
+            paymentMethod: invoice.paymentMethod || targetMethod,
+            amount: payableAmount,
+            expiresAt: invoice.expiresAt,
+          },
+          redirectUrl: `/bookings/${bookingCode}/payment?token=${accessToken}`,
+        },
+        { status: 201 }
+      );
+      return attachBookingAccessCookie(res, bookingCode, accessToken);
     }
 
     const nowIso = new Date().toISOString();

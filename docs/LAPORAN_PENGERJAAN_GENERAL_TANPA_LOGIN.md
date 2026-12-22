@@ -41,15 +41,15 @@ Pengerjaan ini membenahi pengalaman pengunjung umum (**tanpa login**) dari halam
      - `/bookings/[kode]?token=...` jika status sudah `PAID`, `EXPIRED`, atau `CANCELLED`.
   3. **`components/marketplace/booking-retrieve-modal.tsx` & `retrieve-booking-trigger.tsx`**: Modal verifikasi 2-input yang dapat diakses dari Navbar Beranda, Etalase Mitra, Detail Paket, Halaman 404, hingga layar *Akses E-Tiket Terproteksi* (mendukung tombol `Escape` dan bebas bocoran kode dummy).
 
-### C. Pencarian Home, Kalender WIB, & Smart Merge 8 Paket Wisata (Dengan Mempertahankan Desain Navbar Awal)
-1. **Desain Navbar Awal Tetap Dipertahankan (`app/explore/page.tsx`)**:
-   - Tata letak dan tombol Navbar dikembalikan sesuai desain awal repositori (**Logo Nusabook**, **Jelajah Wisata**, **Cek Tiket Saya**, **Akun Pelanggan**, **Gabung Mitra**, ikon notifikasi, serta dropdown **Portal Akses**), dengan tombol **Cek Tiket Saya** tetap terhubung ke modal verifikasi baru (`BookingRetrieveModal`) agar pelacakan tiket tanpa login berjalan tanpa error 403.
+### C. Penataan Navbar Bebas Duplikat, Pencarian Home, & Kalender WIB
+1. **Penataan Navbar & Dropdown `Portal Akses` Bebas Duplikat (`app/explore/page.tsx` & `app/(storefront)/[slug]/booking/page.tsx`)**:
+   - Bar kiri Navbar dibuat ringkas untuk pengunjung umum: **Logo Nusabook**, **Jelajah Wisata**, **Cek Tiket Saya** (terhubung ke modal verifikasi baru `BookingRetrieveModal` bebas error 403), dan tombol oranye **Gabung Mitra** (tombol `Akun Pelanggan` di bar kiri dihapus).
+   - Dropdown kanan atas (**Portal Akses**) dibersihkan dari menu duplikat `Daftar Mitra Baru`, dan menu **Portal Wisatawan (Tiket Saya)** (`/account`) hanya ditampilkan secara dinamis apabila user sedang login (`customerSession` aktif).
 2. **Perbaikan Filter, Kalender WIB, & Operan Jumlah Peserta (`?pax=`)**:
    - **Perbaikan Bug Timezone WIB**: Mengganti `toISOString().slice(0, 10)` (yang menggeser tanggal pilihan mundur 1 hari pada zona waktu UTC+7) dengan `formatLocalDateKey()` di `lib/date-utils.ts`, serta mencocokkan rentang tanggal terhadap seluruh jadwal aktif paket (`scheduleDates[]`).
    - **Pengaktifan Kontrol Pencarian**: Mengganti tab mati `"Family & Outing"` menjadi tab aktif **`Paket Multi-Hari (2H+)`**, mengaktifkan tombol **`Cari Kuota`** (menutup kalender, reset ke halaman 1, dan *smooth-scroll* ke `#katalog-paket`), me-*reset* otomatis `currentPage` ke `1` setiap ada perubahan filter, menampilkan *highlight* fasilitas nyata tiap paket di kartu, serta meneruskan `?pax=` ke halaman Detail Paket.
-3. **Smart Merge 8 Paket Wisata Terverifikasi (`lib/catalog-query.ts`)**:
-   - Menggabungkan data *live* Supabase dengan ke-8 paket wisata terverifikasi dari `lib/catalog-data.ts` (Bromo, Merapi, Borobudur, Kawah Ijen, Labuan Bajo, Dieng, Karimunjawa, Derawan) beserta jadwal masa depan aktif, yang tersambung konsisten hingga Etalase Mitra, Detail Paket, dan ringkasan jadwal di Form Booking.
-   - Query publik dibuat *schema-resilient* (tetap memfilter `deleted_at IS NULL` bila migrasi sudah terpasang, dan otomatis melakukan *fallback query* bersih bila kolom `deleted_at` atau tabel ulasan belum dijalankan di database Cloud).
+3. **Katalog Pure-DB + Mode Testing Lokal Opsional (`lib/catalog-query.ts` & `lib/local-dev-fixture.ts`)**:
+   - Secara default 100% mengikuti standar Pure-DB (`departure_date >= today` murni dari PostgreSQL), serta mendukung opsi *opt-in* khusus lingkungan pengembangan lokal melalui variabel `.env.local` (`LOCAL_DEV_DUMMY_PACKAGES=true`, tidak aktif di produksi/test).
 
 ### D. Penyelarasan Alur Transaksi Tamu 3-Langkah (*Progress Stepper*)
 - Dibuat komponen seragam **`components/bookings/booking-stepper.tsx`** dengan 3 tahapan jelas ala Traveloka:
@@ -70,6 +70,7 @@ Pengerjaan ini membenahi pengalaman pengunjung umum (**tanpa login**) dari halam
 | :--- | :--- |
 | `lib/supabase/public.ts` | Klien pembacaan publik Supabase tanpa `cookies()` + *cache* deteksi skema `deleted_at`. |
 | `lib/catalog-query.ts` | Query katalog publik terpusat + *Smart Merge* 8 paket wisata aktif & peta `scheduleDetails`. |
+| `lib/local-dev-fixture.ts` | Fixture paket dummy *opt-in* khusus lingkungan pengembangan lokal (`LOCAL_DEV_DUMMY_PACKAGES=true` di `.env.local`, nonaktif di produksi/test). |
 | `lib/date-utils.ts` | Utilitas tanggal lokal WIB (`formatLocalDateKey`) bebas pergeseran UTC dan aman untuk Client Component. |
 | `lib/bookings/retrieve-helper.ts` | Normalisasi nomor WhatsApp Indonesia dan verifikasi kecocokan kontak pemesan. |
 | `app/api/bookings/retrieve/route.ts` | Endpoint `POST` verifikasi Cek Pesanan tamu + penerbitan token HMAC & cookie `HttpOnly`. |
@@ -91,11 +92,11 @@ Pengerjaan ini membenahi pengalaman pengunjung umum (**tanpa login**) dari halam
 | `package.json` | Mengaktifkan `next dev --turbopack` pada skrip `dev`. |
 | `app/layout.tsx` | Optimasi *variable font* `Plus_Jakarta_Sans` (memperbaiki `next build`) & perampingan font Material Symbols. |
 | `app/page.tsx` | Mengambil `initialCatalog` di server (`revalidate = 30`) dan meneruskannya ke `MarketplaceExplorePage`. |
-| `app/explore/page.tsx` | Mempertahankan desain Navbar awal yang terhubung ke modal `BookingRetrieveModal`, perbaikan kalender WIB & filter, `prefetch={false}`, dan operan `?pax=`. |
-| `app/(storefront)/[slug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()` (desain header awal dipertahankan) dan dukungan 8 agen katalog. |
-| `app/(storefront)/[slug]/packages/[packageSlug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()`, *schema-resilient query*, dan dukungan 8 paket katalog. |
+| `app/explore/page.tsx` | Navbar ringkas bebas duplikat + dropdown `Portal Akses` dinamis, modal `BookingRetrieveModal`, perbaikan kalender WIB & filter, `prefetch={false}`, dan operan `?pax=`. |
+| `app/(storefront)/[slug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()` dengan penyaringan jadwal lewat. |
+| `app/(storefront)/[slug]/packages/[packageSlug]/page.tsx` | Migrasi ke `createPublicReadClient` + `React.cache()`, *schema-resilient query*, dan penyaringan jadwal lewat. |
 | `app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx` | Pembacaan `?pax=` dari URL, penghapusan angka ulasan statis, header awal dipertahankan, dan *loading state* tombol Pesan Sekarang. |
-| `app/(storefront)/[slug]/booking/page.tsx` | Penyeragaman Navbar persis seperti Navbar utama Home (`Cek Tiket Saya`, `Akun Pelanggan`, `Gabung Mitra`, `Portal Akses`), integrasi `BookingStepper` (Langkah 1) & `CountdownTimer`, penyembunyian akun/chip demo di mode tamu, dan pembacaan `scheduleDetails` untuk 8 paket. |
+| `app/(storefront)/[slug]/booking/page.tsx` | Penyeragaman Navbar & dropdown `Portal Akses` dinamis persis seperti Home, integrasi `BookingStepper` (Langkah 1) & `CountdownTimer`, serta penyembunyian akun/chip demo di mode tamu. |
 | `app/bookings/[bookingCode]/payment/page.tsx` | Integrasi `BookingStepper` (Langkah 2) & `CountdownTimer` kartu terisolasi (header awal dipertahankan). |
 | `app/bookings/[bookingCode]/page.tsx` | Integrasi `BookingStepper` (Langkah 3) dan tombol verifikasi kontak langsung pada layar akses terproteksi (header awal dipertahankan). |
 | `app/not-found.tsx` | Mengarahkan tombol *Cek Pesanan Saya* ke modal verifikasi tamu (bukan ke `/account` yang wajib login). |

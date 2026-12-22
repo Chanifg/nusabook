@@ -5,6 +5,7 @@ import { maskNik } from "@/lib/security/pdp-crypto";
 import { validateQrisAmountLimit } from "@/lib/payment/pricing";
 import { expireBookingIfNeeded } from "@/lib/bookings/expiration";
 import { authorizeBookingAccess } from "@/lib/security/booking-auth";
+import { getLocalDevBookingRecord } from "@/lib/local-dev-fixture";
 
 function sanitizePassengerList(passengers: any[] | undefined) {
   if (!Array.isArray(passengers)) return [];
@@ -30,7 +31,7 @@ export async function GET(
     await expireBookingIfNeeded(bookingCode);
 
     const supabase = await getServerDbClient();
-    const { data: bData, error } = await (supabase.from("bookings") as any)
+    const { data: dbBookingData, error } = await (supabase.from("bookings") as any)
       .select(
         "*, travel_agents(id, business_name, slug, city, whatsapp_number, is_verified), trip_schedules(*, tour_packages(*)), booking_passengers(*), payments(*), e_tickets(*)"
       )
@@ -43,6 +44,8 @@ export async function GET(
         { status: 500 }
       );
     }
+
+    const bData = dbBookingData || getLocalDevBookingRecord(bookingCode);
 
     if (!bData) {
       return NextResponse.json(

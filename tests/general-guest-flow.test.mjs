@@ -92,16 +92,29 @@ test("General Retrieve Booking: normalizePhoneForComparison & POST /api/bookings
   assert.equal(modalSrc.includes("NSB-20261018-QRVM"), false, "Modal tidak boleh membocorkan tombol kode booking contoh");
 });
 
-test("General Home & Explore UX: SSR initialCatalog, original Navbar preserved with verified BookingRetrieveModal, and pax propagation", () => {
+test("General Home & Explore UX: SSR initialCatalog, refined Navbar & dynamic Portal Akses dropdown, and pax propagation", () => {
   const homeSrc = read("app/page.tsx");
   assert.ok(homeSrc.includes("fetchPublicCatalog"), "Home page harus mem-fetch initialCatalog di server");
   assert.ok(homeSrc.includes("initialCatalog"), "Home page harus meneruskan initialCatalog ke MarketplaceExplorePage");
 
   const exploreSrc = read("app/explore/page.tsx");
-  assert.ok(exploreSrc.includes("Cek Tiket Saya"), "Navbar awal harus mempertahankan tombol Cek Tiket Saya");
-  assert.ok(exploreSrc.includes("Akun Pelanggan"), "Navbar awal harus mempertahankan tombol Akun Pelanggan");
-  assert.ok(exploreSrc.includes("Gabung Mitra"), "Navbar awal harus mempertahankan tombol Gabung Mitra");
-  assert.ok(exploreSrc.includes("Portal Akses"), "Navbar awal harus mempertahankan dropdown Portal Akses");
+  assert.ok(exploreSrc.includes("Cek Tiket Saya"), "Navbar harus memiliki tombol Cek Tiket Saya");
+  assert.equal(
+    exploreSrc.includes("<span>Akun Pelanggan</span>"),
+    false,
+    "Tombol Akun Pelanggan di bar kiri Navbar harus dihapus"
+  );
+  assert.equal(
+    exploreSrc.includes("Daftar Mitra Baru"),
+    false,
+    "Menu duplikat Daftar Mitra Baru di dropdown harus dihapus karena sudah ada Gabung Mitra di Navbar"
+  );
+  assert.ok(
+    exploreSrc.includes("customerSession &&") && exploreSrc.includes("Portal Wisatawan (Tiket Saya)"),
+    "Menu Portal Wisatawan (Tiket Saya) di dropdown hanya boleh tampil saat user sudah login"
+  );
+  assert.ok(exploreSrc.includes("Gabung Mitra"), "Navbar harus mempertahankan tombol Gabung Mitra");
+  assert.ok(exploreSrc.includes("Portal Akses"), "Navbar harus mempertahankan dropdown Portal Akses");
   assert.ok(exploreSrc.includes("BookingRetrieveModal"), "Tombol Cek Tiket Saya harus tetap memakai BookingRetrieveModal terverifikasi");
   assert.ok(exploreSrc.includes("handleSearchSubmit"), "Tombol Cari Kuota harus memiliki handler aktif");
   assert.ok(exploreSrc.includes("formatLocalDateKey"), "Filter kalender harus memakai formatLocalDateKey bebas bug UTC");
@@ -119,6 +132,20 @@ test("General 3-Step Flow & Timer Isolation: BookingStepper & CountdownTimer int
 
   assert.ok(bookingSrc.includes("BookingStepper"), "Halaman Booking harus menampilkan BookingStepper");
   assert.ok(bookingSrc.includes("Cek Tiket Saya"), "Navbar halaman Booking harus sama dengan Navbar utama Home");
+  assert.equal(
+    bookingSrc.includes("<span>Akun Pelanggan</span>"),
+    false,
+    "Navbar halaman Booking tidak boleh menampilkan tombol Akun Pelanggan di bar kiri"
+  );
+  assert.equal(
+    bookingSrc.includes("Daftar Mitra Baru"),
+    false,
+    "Dropdown halaman Booking tidak boleh menampilkan menu duplikat Daftar Mitra Baru"
+  );
+  assert.ok(
+    bookingSrc.includes("loggedCustomer &&") && bookingSrc.includes("Portal Wisatawan (Tiket Saya)"),
+    "Menu Portal Wisatawan (Tiket Saya) di dropdown halaman Booking hanya tampil saat sudah login"
+  );
   assert.ok(bookingSrc.includes("Portal Akses"), "Navbar halaman Booking harus memiliki dropdown Portal Akses seperti Home");
   assert.ok(bookingSrc.includes("BookingRetrieveModal"), "Navbar halaman Booking harus mendukung modal Cek Tiket Saya");
   assert.ok(paymentSrc.includes("BookingStepper"), "Halaman Payment harus menampilkan BookingStepper");

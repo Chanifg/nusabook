@@ -7,6 +7,7 @@ import {
   rememberSoftDeleteUnsupported,
 } from "@/lib/supabase/public";
 import { getJakartaTodayDateString } from "@/lib/payment/pricing";
+import { getLocalDevPackageDetail } from "@/lib/local-dev-fixture";
 import {
   PackageDetailView,
   ScheduleOption,
@@ -52,8 +53,8 @@ const getPackageDetailBundle = cache(async (slug: string, packageSlug: string) =
   }
 
   const today = getJakartaTodayDateString();
-  const agentData = agentRes.data;
-  const packageData = rawPkg
+  let agentData = agentRes.data;
+  let packageData = rawPkg
     ? {
         ...rawPkg,
         trip_schedules: (rawPkg.trip_schedules || [])
@@ -67,6 +68,14 @@ const getPackageDetailBundle = cache(async (slug: string, packageSlug: string) =
           ),
       }
     : null;
+
+  if (!agentData || !packageData || packageData.trip_schedules.length === 0) {
+    const devDetail = getLocalDevPackageDetail(slug, packageSlug);
+    if (devDetail) {
+      agentData = agentData || devDetail.agentData;
+      packageData = devDetail.packageData;
+    }
+  }
 
   let reviews: any[] = [];
   let faqs: any[] = [];

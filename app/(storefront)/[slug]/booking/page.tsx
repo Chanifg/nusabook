@@ -477,14 +477,6 @@ export default function BookingPage() {
               <span>Cek Tiket Saya</span>
             </button>
             <Link
-              href="/account"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20"
-              title="Buka Portal Akun Wisatawan"
-            >
-              <MaterialIcon name="person" className="text-sm" />
-              <span>Akun Pelanggan</span>
-            </Link>
-            <Link
               href="/register?role=agent"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm bg-orange-500 hover:bg-orange-600 text-white"
               title="Pendaftaran Agen Tour & Travel Baru"
@@ -543,14 +535,16 @@ export default function BookingPage() {
                     </p>
                   </div>
                   <div className="py-1">
-                    <Link
-                      href="/account"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
-                    >
-                      <MaterialIcon name="confirmation_number" className="text-base text-primary" />
-                      <span>Portal Wisatawan (Tiket Saya)</span>
-                    </Link>
+                    {loggedCustomer && (
+                      <Link
+                        href="/account"
+                        onClick={() => setIsProfileOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
+                      >
+                        <MaterialIcon name="confirmation_number" className="text-base text-primary" />
+                        <span>Portal Wisatawan (Tiket Saya)</span>
+                      </Link>
+                    )}
                     <Link
                       href="/dashboard"
                       onClick={() => setIsProfileOpen(false)}
@@ -558,14 +552,6 @@ export default function BookingPage() {
                     >
                       <MaterialIcon name="dashboard" className="text-base text-primary" />
                       <span>Dashboard Mitra Travel</span>
-                    </Link>
-                    <Link
-                      href="/register?role=agent"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-secondary hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
-                    >
-                      <MaterialIcon name="person_add" className="text-base text-secondary" />
-                      <span>Daftar Mitra Baru</span>
                     </Link>
                     <Link
                       href="/login"

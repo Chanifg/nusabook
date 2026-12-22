@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createPublicReadClient } from "@/lib/supabase/public";
 import { getJakartaTodayDateString } from "@/lib/payment/pricing";
+import { getLocalDevStorefront } from "@/lib/local-dev-fixture";
 import { formatRupiah } from "@/lib/utils";
 import { MaterialIcon } from "@/components/ui/icon";
 import { TripImage } from "@/components/ui/trip-image";
@@ -41,7 +42,7 @@ const getStorefrontBundle = cache(async (slug: string) => {
   }
 
   const today = getJakartaTodayDateString();
-  const agentData = agentRes.data as any;
+  let agentData = agentRes.data as any;
   const packagesMap = new Map<string, any>();
   for (const pkg of pkgRows || []) {
     const upcomingSchedules = (pkg.trip_schedules || [])
@@ -62,6 +63,18 @@ const getStorefrontBundle = cache(async (slug: string) => {
       ...pkg,
       trip_schedules: upcomingSchedules,
     });
+  }
+
+  const devStorefront = getLocalDevStorefront(slug);
+  if (devStorefront) {
+    if (!agentData) {
+      agentData = devStorefront.agentData;
+    }
+    for (const devPkg of devStorefront.packages) {
+      if (!packagesMap.has(devPkg.slug)) {
+        packagesMap.set(devPkg.slug, devPkg);
+      }
+    }
   }
 
   return { agentData, packages: Array.from(packagesMap.values()) };

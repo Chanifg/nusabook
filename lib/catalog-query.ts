@@ -6,6 +6,10 @@ import {
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
 import { getJakartaTodayDateString } from "@/lib/payment/pricing";
 import { formatLocalDateKey } from "@/lib/date-utils";
+import {
+  isLocalDevDummyActive,
+  getLocalDevPackageRows,
+} from "@/lib/local-dev-fixture";
 
 export { formatLocalDateKey };
 
@@ -144,6 +148,26 @@ export async function fetchPublicCatalog(): Promise<{
       rows = fetchedRows || [];
     } catch {
       rows = [];
+    }
+  }
+
+  if (isLocalDevDummyActive()) {
+    const existingSlugs = new Set(
+      rows
+        .filter((r: any) =>
+          (r.trip_schedules || []).some(
+            (s: any) =>
+              !s.deleted_at &&
+              String(s.departure_date || "").slice(0, 10) >= today &&
+              s.status === "OPEN"
+          )
+        )
+        .map((r: any) => String(r.slug))
+    );
+    for (const devRow of getLocalDevPackageRows()) {
+      if (!existingSlugs.has(devRow.slug)) {
+        rows.push(devRow);
+      }
     }
   }
 

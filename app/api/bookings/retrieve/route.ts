@@ -6,6 +6,7 @@ import {
   signBookingToken,
 } from "@/lib/security/booking-token";
 import { matchesBookingContact } from "@/lib/bookings/retrieve-helper";
+import { getLocalDevBookingRecord } from "@/lib/local-dev-fixture";
 
 export async function POST(request: Request) {
   try {
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     await expireBookingIfNeeded(cleanCode);
 
     const supabase = await getServerDbClient();
-    const { data: booking, error } = await (supabase.from("bookings") as any)
+    const { data: dbBooking, error } = await (supabase.from("bookings") as any)
       .select("id, booking_code, customer_email, customer_whatsapp, payment_status")
       .eq("booking_code", cleanCode)
       .maybeSingle();
@@ -46,6 +47,8 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
+
+    const booking = dbBooking || getLocalDevBookingRecord(cleanCode);
 
     if (!booking || !matchesBookingContact(booking, cleanContact)) {
       return NextResponse.json(
