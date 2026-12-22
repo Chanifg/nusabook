@@ -242,6 +242,15 @@ export default function ETicketPage({
           </nav>
 
           <div className="flex items-center gap-space-md">
+            <div className="relative">
+              <button
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
+                type="button"
+              >
+                <MaterialIcon name="notifications" className="text-[22px]" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
+              </button>
+            </div>
             <div className="flex items-center gap-space-sm pl-space-xs">
               <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs ring-2 ring-surface-container-high">
                 {customerName ? customerName.charAt(0).toUpperCase() : "U"}

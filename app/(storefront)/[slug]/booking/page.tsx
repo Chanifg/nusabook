@@ -468,9 +468,17 @@ export default function BookingPage() {
           </nav>
 
           <div className="flex items-center gap-space-md">
-            <div className="hidden sm:flex items-center gap-1.5 bg-surface-container-low px-3 py-1.5 rounded-full text-on-surface-variant text-xs font-semibold">
-              <MaterialIcon name="lock" className="text-[15px] text-primary" />
-              <span>Reservasi Terlindungi</span>
+            <div className="hidden sm:flex items-center gap-space-xs bg-surface-container-low px-space-sm py-1.5 rounded-full text-on-surface-variant">
+              <MaterialIcon name="lock" className="text-[16px] text-primary" />
+            </div>
+            <div className="relative">
+              <button
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
+                type="button"
+              >
+                <MaterialIcon name="notifications" className="text-[22px]" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-secondary-container" />
+              </button>
             </div>
             <Link
               href={loggedCustomer ? "/account" : "/login"}

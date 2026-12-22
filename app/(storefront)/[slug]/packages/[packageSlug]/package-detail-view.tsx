@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
-import { BookingRetrieveModal } from "@/components/marketplace/booking-retrieve-modal";
 import { SITE_CONFIG } from "@/lib/config/site";
 
 export interface ScheduleOption {
@@ -159,7 +158,6 @@ export function PackageDetailView({
   }, []);
 
   const [paxCount, setPaxCount] = useState<number>(2);
-  const [isRetrieveModalOpen, setIsRetrieveModalOpen] = useState<boolean>(false);
   const [isNavigatingBooking, setIsNavigatingBooking] = useState<boolean>(false);
 
   useEffect(() => {
@@ -335,28 +333,20 @@ export function PackageDetailView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsRetrieveModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-semibold text-caption transition-colors font-bold cursor-pointer"
-            >
-              <MaterialIcon name="confirmation_number" className="text-sm text-primary" />
-              <span>Cek Pesanan</span>
-            </button>
+          <div className="flex items-center gap-space-sm">
             <Link
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary font-body-semibold text-caption transition-colors font-bold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary font-body-semibold text-caption transition-colors font-bold"
               href={`/${slug}`}
             >
               <MaterialIcon name="storefront" className="text-sm" />
               <span>Etalase Operator</span>
             </Link>
             <Link
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary/25 text-primary hover:bg-primary/5 font-body-semibold text-caption transition-all font-bold"
-              href="/login"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-body-semibold text-caption shadow-sm transition-all font-bold"
+              href="/dashboard"
             >
-              <MaterialIcon name="person" className="text-sm" />
-              <span>Masuk</span>
+              <MaterialIcon name="dashboard" className="text-sm" />
+              <span>Portal Mitra</span>
             </Link>
           </div>
         </div>
@@ -1180,11 +1170,6 @@ export function PackageDetailView({
           {!isNavigatingBooking && <MaterialIcon name="arrow_forward" className="text-lg" />}
         </button>
       </div>
-
-      <BookingRetrieveModal
-        open={isRetrieveModalOpen}
-        onClose={() => setIsRetrieveModalOpen(false)}
-      />
     </div>
   );
 }
