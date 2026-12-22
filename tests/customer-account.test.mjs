@@ -46,14 +46,18 @@ test("POST /api/bookings accepts optional customerId and stores customer_id", ()
   assert.ok(routeSrc.includes("customer_id"), "POST /api/bookings should store customer_id in bookingRecord");
 });
 
-test("Auth pages (/register and /login) support switching between Wisatawan (customer) and Mitra Travel (agent_owner) plus RBAC guard", () => {
+test("Auth pages (/register and /login) support unified multi-role login without demo bypass plus RBAC guard", () => {
   const registerSrc = read("app/(auth)/register/page.tsx");
   assert.ok(registerSrc.includes("customer"), "/register should support customer role");
   assert.ok(registerSrc.includes("Wisatawan"), "/register should show Wisatawan tab option");
 
   const loginSrc = read("app/(auth)/login/page.tsx");
   assert.ok(loginSrc.includes("/account"), "/login should redirect customer users to /account");
-  assert.ok(loginSrc.includes("Wisatawan"), "/login should include Wisatawan role option / demo login");
+  assert.ok(loginSrc.includes("/dashboard"), "/login should redirect agent users to /dashboard");
+  assert.ok(loginSrc.includes("/admin"), "/login should redirect superadmin users to /admin");
+  assert.ok(loginSrc.includes("agent_staff"), "/login should support agent_staff role");
+  assert.ok(!loginSrc.includes("loginMode"), "/login should be unified without role switcher tabs");
+  assert.ok(!loginSrc.includes("DEFAULT_DEMO_CUSTOMER"), "/login should not include demo bypass login");
 
   const middlewareSrc = read("middleware.ts");
   assert.ok(middlewareSrc.includes('"/account"'), "middleware.ts should include /account in session check");
