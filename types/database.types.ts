@@ -1,7 +1,8 @@
-export type UserRole = 'superadmin' | 'agent_owner' | 'agent_staff' | 'customer';
+export type UserRole = 'superadmin' | 'super_admin' | 'agent_owner' | 'agent_staff' | 'customer';
+export type AccountVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type PackageCategory = 'open_trip' | 'private_trip';
 export type ScheduleStatus = 'OPEN' | 'CLOSED' | 'SOLD_OUT' | 'CANCELLED';
-export type BookingStatus = 'UNPAID' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'REFUNDED' | 'PAID_AFTER_EXPIRED';
+export type BookingStatus = 'UNPAID' | 'WAITING_VERIFICATION' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'REFUNDED' | 'PAID_AFTER_EXPIRED';
 export type PayoutStatus = 'REQUESTED' | 'APPROVED' | 'TRANSFERRED' | 'REJECTED';
 
 export type Json =
@@ -21,6 +22,10 @@ export type Database = {
           full_name: string;
           phone_number: string;
           role: UserRole;
+          verification_status: AccountVerificationStatus;
+          verification_notes: string | null;
+          verified_at: string | null;
+          verified_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -29,6 +34,10 @@ export type Database = {
           full_name: string;
           phone_number: string;
           role?: UserRole;
+          verification_status?: AccountVerificationStatus;
+          verification_notes?: string | null;
+          verified_at?: string | null;
+          verified_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -37,6 +46,10 @@ export type Database = {
           full_name?: string;
           phone_number?: string;
           role?: UserRole;
+          verification_status?: AccountVerificationStatus;
+          verification_notes?: string | null;
+          verified_at?: string | null;
+          verified_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -238,6 +251,11 @@ export type Database = {
           payment_status: BookingStatus;
           payment_method: string | null;
           payment_reference: string | null;
+          payment_proof_url?: string | null;
+          payment_proof_uploaded_at?: string | null;
+          payment_rejection_reason?: string | null;
+          payment_verified_at?: string | null;
+          payment_verified_by?: string | null;
           payment_expired_at: string;
           paid_at: string | null;
           idempotency_key?: string | null;
@@ -262,6 +280,11 @@ export type Database = {
           payment_status?: BookingStatus;
           payment_method?: string | null;
           payment_reference?: string | null;
+          payment_proof_url?: string | null;
+          payment_proof_uploaded_at?: string | null;
+          payment_rejection_reason?: string | null;
+          payment_verified_at?: string | null;
+          payment_verified_by?: string | null;
           payment_expired_at: string;
           paid_at?: string | null;
           is_manual_entry?: boolean;
@@ -285,6 +308,11 @@ export type Database = {
           payment_status?: BookingStatus;
           payment_method?: string | null;
           payment_reference?: string | null;
+          payment_proof_url?: string | null;
+          payment_proof_uploaded_at?: string | null;
+          payment_rejection_reason?: string | null;
+          payment_verified_at?: string | null;
+          payment_verified_by?: string | null;
           payment_expired_at?: string;
           paid_at?: string | null;
           is_manual_entry?: boolean;
@@ -536,6 +564,36 @@ export type Database = {
           answer?: string;
           sort_order?: number;
           is_active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      user_activity_logs: {
+        Row: {
+          id: string;
+          user_id: string | null;
+          user_email: string | null;
+          action: string;
+          description: string;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string | null;
+          user_email?: string | null;
+          action: string;
+          description: string;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string | null;
+          user_email?: string | null;
+          action?: string;
+          description?: string;
+          metadata?: Json;
           created_at?: string;
         };
         Relationships: [];

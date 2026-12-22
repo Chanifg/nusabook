@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isSuperAdminRole } from "@/lib/auth/guards";
 import { maskNik } from "@/lib/security/pdp-crypto";
 import { PassengerTable, PassengerManifestData } from "@/components/manifest/passenger-table";
 import { PrintButton } from "@/components/manifest/print-button";
@@ -32,7 +33,7 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
       .maybeSingle(),
   ]);
 
-  const isSuperAdmin = profile?.role === "superadmin";
+  const isSuperAdmin = isSuperAdminRole(profile?.role);
   if (!isSuperAdmin && !agent) {
     redirect("/dashboard");
   }

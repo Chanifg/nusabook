@@ -42,7 +42,9 @@ export default function CustomerAccountPage() {
   const supabase = createClient();
 
   const [activeTab, setActiveTab] = useState<"bookings" | "travelers" | "wishlist" | "profile">("bookings");
-  const [bookingFilter, setBookingFilter] = useState<"all" | "UNPAID" | "PAID">("all");
+  const [bookingFilter, setBookingFilter] = useState<
+    "all" | "WAITING_VERIFICATION" | "UNPAID" | "PAID"
+  >("all");
   const [customer, setCustomer] = useState<CustomerProfileSession>({
     id: "",
     fullName: "Wisatawan Nusabook",
@@ -183,6 +185,7 @@ export default function CustomerAccountPage() {
                   totalPax: Number(b.total_pax || 1),
                   totalAmount: Number(b.total_amount || 0),
                   paymentStatus: b.payment_status || "UNPAID",
+                  paymentRejectionReason: b.payment_rejection_reason || null,
                   agentSlug: agent?.slug || "",
                   packageSlug: pkg?.slug || "",
                   createdAt: b.created_at || new Date().toISOString(),
@@ -566,6 +569,7 @@ export default function CustomerAccountPage() {
                   {(
                     [
                       { id: "all", label: "Semua Pesanan" },
+                      { id: "WAITING_VERIFICATION", label: "Menunggu Verifikasi" },
                       { id: "PAID", label: "Terkonfirmasi / E-Tiket Terbit" },
                       { id: "UNPAID", label: "Menunggu Pembayaran" },
                     ] as const
@@ -626,13 +630,26 @@ export default function CustomerAccountPage() {
                           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                           E-Tiket Terbit (Lunas)
                         </span>
+                      ) : b.paymentStatus === "WAITING_VERIFICATION" ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold self-start sm:self-auto">
+                          <MaterialIcon name="hourglass_top" className="text-xs" />
+                          Menunggu Verifikasi Admin
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold self-start sm:self-auto">
                           <MaterialIcon name="schedule" className="text-xs" />
-                          Menunggu Pembayaran
+                          {b.paymentStatus === "UNPAID"
+                            ? "Menunggu Pembayaran"
+                            : b.paymentStatus}
                         </span>
                       )}
                     </div>
+
+                    {b.paymentRejectionReason && b.paymentStatus === "UNPAID" && (
+                      <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+                        Bukti bayar sebelumnya ditolak: <strong>{b.paymentRejectionReason}</strong>. Silakan unggah ulang bukti pembayaran yang jelas.
+                      </div>
+                    )}
 
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="space-y-1.5">
@@ -669,6 +686,14 @@ export default function CustomerAccountPage() {
                             >
                               <MaterialIcon name="payments" className="text-base" />
                               <span>Lanjutkan Bayar</span>
+                            </Link>
+                          ) : b.paymentStatus === "WAITING_VERIFICATION" ? (
+                            <Link
+                              href={`/bookings/${b.bookingCode}/payment`}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition-all"
+                            >
+                              <MaterialIcon name="hourglass_top" className="text-base" />
+                              <span>Lihat Status Verifikasi</span>
                             </Link>
                           ) : (
                             <Link

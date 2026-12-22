@@ -3,6 +3,7 @@ import { getPaymentGateway } from "@/lib/payment";
 import { getNotificationProvider } from "@/lib/notifications";
 import { getServerDbClient } from "@/lib/supabase/admin";
 import { buildEticketUrl } from "@/lib/config/site";
+import { logUserActivity } from "@/lib/activity/logger";
 
 export async function POST(request: Request) {
   try {
@@ -144,14 +145,27 @@ export async function POST(request: Request) {
         });
       }
 
-      // Send customer e-ticket notification after atomic DB commit
+      // Send customer e-ticket notification + log PAYMENT_PAID non-blockingly
       try {
         const { data: bookingInfo } = await (supabase.from("bookings") as any)
           .select(
-            "customer_whatsapp, customer_email, customer_name, trip_schedules(tour_packages(title))"
+            "customer_id, customer_whatsapp, customer_email, customer_name, trip_schedules(tour_packages(title))"
           )
           .eq("booking_code", bookingCode)
           .maybeSingle();
+
+        await logUserActivity({
+          userId: bookingInfo?.customer_id || null,
+          userEmail: bookingInfo?.customer_email || null,
+          action: "PAYMENT_PAID",
+          description: `Pembayaran ${bookingCode} lunas (${gateway.name}, Rp ${paidAmount.toLocaleString("id-ID")})`,
+          metadata: {
+            bookingCode,
+            paidAmount,
+            referenceId: verification.transactionId,
+            provider: gateway.name,
+          },
+        });
 
         if (bookingInfo) {
           const tripTitle =

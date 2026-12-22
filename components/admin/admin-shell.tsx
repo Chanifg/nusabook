@@ -8,6 +8,8 @@ import { MaterialIcon } from "@/components/ui/icon";
 
 export type AdminTabKey =
   | "overview"
+  | "activity"
+  | "accounts"
   | "kyc"
   | "payout"
   | "transactions"
@@ -18,8 +20,21 @@ const ADMIN_NAV_ITEMS: Array<{
   key: AdminTabKey;
   label: string;
   icon: string;
+  superAdminOnly?: boolean;
 }> = [
   { key: "overview", label: "Platform Overview", icon: "dashboard" },
+  {
+    key: "activity",
+    label: "Monitoring Aktivitas",
+    icon: "visibility",
+    superAdminOnly: true,
+  },
+  {
+    key: "accounts",
+    label: "Manajemen & Verifikasi Akun",
+    icon: "manage_accounts",
+    superAdminOnly: true,
+  },
   { key: "kyc", label: "Verifikasi Mitra", icon: "verified_user" },
   { key: "payout", label: "Ledger & Payout 2%", icon: "account_balance_wallet" },
   { key: "transactions", label: "Manajemen Transaksi", icon: "receipt_long" },
@@ -30,6 +45,7 @@ const ADMIN_NAV_ITEMS: Array<{
 interface AdminShellProps {
   adminName: string;
   initials: string;
+  userRole?: string;
   pendingKycCount: number;
   pendingPayoutCount: number;
   children: React.ReactNode;
@@ -38,10 +54,15 @@ interface AdminShellProps {
 function AdminShellInner({
   adminName,
   initials,
+  userRole = "super_admin",
   pendingKycCount,
   pendingPayoutCount,
   children,
 }: AdminShellProps) {
+  const isSuperAdmin = userRole === "super_admin" || userRole === "superadmin";
+  const visibleNavItems = ADMIN_NAV_ITEMS.filter(
+    (item) => !item.superAdminOnly || isSuperAdmin
+  );
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
@@ -119,7 +140,7 @@ function AdminShellInner({
               Menu Utama
             </p>
             <nav className="flex flex-col gap-1 text-sm font-medium">
-              {ADMIN_NAV_ITEMS.map((item) => {
+              {visibleNavItems.map((item) => {
                 const isActive = activeTab === item.key;
                 const badgeCount =
                   item.key === "kyc"

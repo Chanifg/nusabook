@@ -26,7 +26,8 @@ export interface ClaimedBookingSummary {
   meetingPoint: string;
   totalPax: number;
   totalAmount: number;
-  paymentStatus: "PAID" | "UNPAID" | "EXPIRED" | "CANCELLED";
+  paymentStatus: "PAID" | "UNPAID" | "WAITING_VERIFICATION" | "EXPIRED" | "CANCELLED" | "PAID_AFTER_EXPIRED" | "REFUNDED";
+  paymentRejectionReason?: string | null;
   agentSlug: string;
   packageSlug: string;
   createdAt: string;

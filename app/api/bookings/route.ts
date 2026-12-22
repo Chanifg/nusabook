@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getPaymentGateway } from "@/lib/payment";
 import { getNotificationProvider } from "@/lib/notifications";
 import { getServerDbClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { logUserActivity } from "@/lib/activity/logger";
 import {
   resolveSchedulePricing,
   validateQrisAmountLimit,
@@ -91,6 +93,27 @@ export async function POST(request: Request) {
     }
 
     const supabase = await getServerDbClient();
+
+    // Resolve authenticated user from session cookie so customer_id & activity logs cannot be spoofed or left null
+    let resolvedCustomerId: string | null = null;
+    try {
+      const authClient = await createClient();
+      const {
+        data: { user: sessionUser },
+      } = await authClient.auth.getUser();
+      if (sessionUser?.id) {
+        resolvedCustomerId = sessionUser.id;
+      }
+    } catch {
+      // Guest checkout or non-cookie test invocation
+    }
+    if (
+      !resolvedCustomerId &&
+      typeof customerId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(customerId)
+    ) {
+      resolvedCustomerId = customerId;
+    }
 
     // 2. Database Idempotency Check (replay existing active booking + payment)
     if (idempotencyKey) {
@@ -215,7 +238,7 @@ export async function POST(request: Request) {
         p_booking_code: bookingCode,
         p_agent_id: agentId,
         p_schedule_id: scheduleId,
-        p_customer_id: customerId || null,
+        p_customer_id: resolvedCustomerId,
         p_customer_name: String(customerName).trim(),
         p_customer_email: String(customerEmail).trim(),
         p_customer_whatsapp: String(customerWhatsapp).trim(),
@@ -324,6 +347,28 @@ export async function POST(request: Request) {
     });
 
     const accessToken = signBookingToken(bookingCode);
+
+    // Non-blocking activity logs for Super Admin monitoring
+    await logUserActivity({
+      userId: resolvedCustomerId,
+      userEmail: String(customerEmail).trim(),
+      action: "CREATE_BOOKING",
+      description: `Membuat reservasi ${bookingCode} (${tripTitle}, ${numPax} pax)`,
+      metadata: {
+        bookingCode,
+        totalAmount,
+        paymentMethod: invoice.paymentMethod || targetMethod,
+      },
+    });
+    if (String(invoice.paymentMethod || targetMethod).toUpperCase().includes("QRIS")) {
+      await logUserActivity({
+        userId: resolvedCustomerId,
+        userEmail: String(customerEmail).trim(),
+        action: "GENERATE_QRIS",
+        description: `Kode QRIS diterbitkan untuk ${bookingCode} (Rp ${totalAmount.toLocaleString("id-ID")})`,
+        metadata: { bookingCode, referenceId: invoice.invoiceId, totalAmount },
+      });
+    }
 
     // 6. Send Booking Created Notification
     try {

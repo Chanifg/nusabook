@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAgentOwner } from "@/lib/auth/guards";
+import { isSuperAdminRole, requireAgentOwner } from "@/lib/auth/guards";
 import { getServerDbClient } from "@/lib/supabase/admin";
 import { generateManifestCsv, ManifestCsvItem } from "@/lib/manifest/csv-helper";
 import { maskNik } from "@/lib/security/pdp-crypto";
@@ -37,7 +37,7 @@ export async function GET(
     }
 
     const pkg = schedule.tour_packages;
-    if (!pkg || pkg.deleted_at || (guard.role !== "superadmin" && pkg.agent_id !== guard.agentId)) {
+    if (!pkg || pkg.deleted_at || (!isSuperAdminRole(guard.role) && pkg.agent_id !== guard.agentId)) {
       return NextResponse.json(
         { error: "Akses ditolak: Anda bukan pemilik jadwal ini." },
         { status: 403 }

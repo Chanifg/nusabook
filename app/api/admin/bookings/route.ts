@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const supabase = await getServerDbClient();
     let query = (supabase.from("bookings") as any)
       .select(
-        "id, booking_code, customer_name, customer_email, customer_whatsapp, total_pax, total_amount, platform_fee, agent_payout_amount, payment_status, payment_method, payment_reference, payment_expired_at, paid_at, created_at, travel_agents(business_name), trip_schedules(departure_date, tour_packages(title)), booking_passengers(id), e_tickets(ticket_code)"
+        "id, booking_code, customer_name, customer_email, customer_whatsapp, total_pax, total_amount, platform_fee, agent_payout_amount, payment_status, payment_method, payment_reference, payment_proof_url, payment_proof_uploaded_at, payment_rejection_reason, payment_expired_at, paid_at, created_at, travel_agents(business_name), trip_schedules(departure_date, tour_packages(title)), booking_passengers(id), e_tickets(ticket_code)"
       )
       .order("created_at", { ascending: false })
       .limit(100);
@@ -47,6 +47,9 @@ export async function GET(request: Request) {
           paymentStatus: r.payment_status,
           paymentMethod: r.payment_method || "QRIS",
           paymentReference: r.payment_reference || "-",
+          paymentProofUrl: r.payment_proof_url || null,
+          paymentProofUploadedAt: r.payment_proof_uploaded_at || null,
+          paymentRejectionReason: r.payment_rejection_reason || null,
           expiredAt: r.payment_expired_at,
           paidAt: r.paid_at,
           createdAt: r.created_at,

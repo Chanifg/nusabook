@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasServiceRoleKey } from "@/lib/supabase/admin";
-import { requireAgentOwner } from "@/lib/auth/guards";
+import { isSuperAdminRole, requireAgentOwner } from "@/lib/auth/guards";
 import { maskNik } from "@/lib/security/pdp-crypto";
 import { generateManifestCsv, ManifestCsvItem } from "@/lib/manifest/csv-helper";
 
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const csvItems: ManifestCsvItem[] = [];
     const supabase = hasServiceRoleKey() ? createAdminClient() : await createClient();
 
-    if (guard.role !== "superadmin" && guard.agentId) {
+    if (!isSuperAdminRole(guard.role) && guard.agentId) {
       const { data: schedule } = await (supabase.from("trip_schedules") as any)
         .select("id, tour_packages!inner(agent_id)")
         .eq("id", scheduleId)
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
       .eq("payment_status", "PAID")
       .order("created_at", { ascending: true });
 
-    if (guard.role !== "superadmin" && guard.agentId) {
+    if (!isSuperAdminRole(guard.role) && guard.agentId) {
       query = query.eq("agent_id", guard.agentId);
     }
 

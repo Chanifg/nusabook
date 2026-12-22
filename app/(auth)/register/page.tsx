@@ -187,6 +187,17 @@ export default function RegisterPage() {
           whatsappReminderEnabled: true,
         });
 
+        fetch("/api/activity-log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({
+            action: "REGISTER",
+            description: `Pendaftaran akun wisatawan ${fullName.trim()}`,
+            metadata: { role: "customer" },
+          }),
+        }).catch(() => null);
+
         router.push(redirectTarget || "/account");
         router.refresh();
         return;
@@ -298,6 +309,17 @@ export default function RegisterPage() {
         setIsLoading(false);
         return;
       }
+
+      fetch("/api/activity-log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({
+          action: "REGISTER",
+          description: `Pendaftaran mitra agen ${businessName.trim()}`,
+          metadata: { role: "agent_owner", slug: slug.trim().toLowerCase() },
+        }),
+      }).catch(() => null);
 
       router.push("/dashboard");
       router.refresh();
