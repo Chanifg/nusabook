@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { getPaymentGateway } from "@/lib/payment";
+import {
+  calculatePayableAmount,
+  generateUniqueCode,
+} from "@/lib/payment/platform-accounts";
+import { getPlatformSettings } from "@/lib/platform/settings";
 import { getNotificationProvider } from "@/lib/notifications";
 import { bookingStore } from "@/lib/booking-store";
 import { createClient } from "@/lib/supabase/server";
@@ -70,20 +75,36 @@ export async function POST(request: Request) {
     const bookingCode = `NSB-${dateStr}-${randomSuffix}`;
     const bookingId = crypto.randomUUID();
 
+    const settings = await getPlatformSettings();
+    if (settings.maintenanceMode) {
+      return NextResponse.json(
+        {
+          error:
+            settings.maintenanceMessage ||
+            "Sistem sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.",
+        },
+        { status: 503 }
+      );
+    }
+
     const totalAmount = numPax * pricePerPax;
-    const platformFee = Math.round(totalAmount * 0.02); // 2% fee
+    const feeRate = Math.max(0, Number(settings.platformFeePercent || 2)) / 100;
+    const platformFee = Math.round(totalAmount * feeRate);
     const agentPayoutAmount = totalAmount - platformFee;
 
-    // 4. Panggil getPaymentGateway().createInvoice(...) (TTL 20 menit)
+    // 4. Panggil getPaymentGateway().createInvoice(...)
     const paymentGateway = getPaymentGateway();
+    const uniqueCode = settings.uniqueCodeEnabled ? generateUniqueCode() : 0;
+    const payableAmount = calculatePayableAmount(totalAmount, uniqueCode);
+
     const invoice = await paymentGateway.createInvoice({
       bookingCode,
-      amount: totalAmount,
+      amount: payableAmount,
       customerName,
       customerEmail,
       customerPhone: customerWhatsapp,
       tripTitle,
-      expiryMinutes: 20,
+      expiryMinutes: settings.bookingTtlMinutes || 20,
     });
 
     const bookingRecord = {
@@ -98,11 +119,16 @@ export async function POST(request: Request) {
       total_pax: numPax,
       price_per_pax: pricePerPax,
       total_amount: totalAmount,
+      unique_code: uniqueCode,
+      payable_amount: payableAmount,
       platform_fee: platformFee,
       agent_payout_amount: agentPayoutAmount,
       payment_status: "UNPAID" as const,
       payment_method: invoice.paymentMethod,
       payment_reference: invoice.invoiceId,
+      payment_proof_url: null,
+      payment_proof_uploaded_at: null,
+      payment_rejection_reason: null,
       payment_expired_at: invoice.expiresAt,
       paid_at: null,
       is_manual_entry: false,
@@ -142,6 +168,8 @@ export async function POST(request: Request) {
         total_pax: bookingRecord.total_pax,
         price_per_pax: bookingRecord.price_per_pax,
         total_amount: bookingRecord.total_amount,
+        unique_code: bookingRecord.unique_code,
+        payable_amount: bookingRecord.payable_amount,
         platform_fee: bookingRecord.platform_fee,
         agent_payout_amount: bookingRecord.agent_payout_amount,
         payment_status: bookingRecord.payment_status,
@@ -179,6 +207,8 @@ export async function POST(request: Request) {
         success: true,
         bookingCode,
         bookingId,
+        uniqueCode,
+        payableAmount,
         invoice,
         redirectUrl: `/bookings/${bookingCode}/payment`,
       },

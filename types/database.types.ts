@@ -1,7 +1,7 @@
 export type UserRole = 'superadmin' | 'agent_owner' | 'agent_staff' | 'customer';
 export type PackageCategory = 'open_trip' | 'private_trip';
 export type ScheduleStatus = 'OPEN' | 'CLOSED' | 'SOLD_OUT' | 'CANCELLED';
-export type BookingStatus = 'UNPAID' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'REFUNDED';
+export type BookingStatus = 'UNPAID' | 'WAITING_VERIFICATION' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'REFUNDED';
 export type PayoutStatus = 'REQUESTED' | 'APPROVED' | 'TRANSFERRED' | 'REJECTED';
 
 export type Json =
@@ -229,11 +229,18 @@ export type Database = {
           total_pax: number;
           price_per_pax: number;
           total_amount: number;
+          unique_code?: number;
+          payable_amount?: number | null;
           platform_fee: number;
           agent_payout_amount: number;
           payment_status: BookingStatus;
           payment_method: string | null;
           payment_reference: string | null;
+          payment_proof_url?: string | null;
+          payment_proof_uploaded_at?: string | null;
+          payment_verified_by?: string | null;
+          payment_verified_at?: string | null;
+          payment_rejection_reason?: string | null;
           payment_expired_at: string;
           paid_at: string | null;
           is_manual_entry: boolean;

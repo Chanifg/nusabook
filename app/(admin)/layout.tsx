@@ -37,7 +37,7 @@ export default async function AdminLayout({
   }
 
   const db = createAdminServiceClient() || supabase;
-  const [unverifiedRes, pendingPayoutRes] = await Promise.all([
+  const [unverifiedRes, pendingPayoutRes, pendingPaymentRes] = await Promise.all([
     db
       .from("travel_agents")
       .select("id", { count: "exact", head: true })
@@ -46,6 +46,10 @@ export default async function AdminLayout({
       .from("agent_payouts")
       .select("id", { count: "exact", head: true })
       .eq("status", "REQUESTED"),
+    db
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("payment_status", "WAITING_VERIFICATION"),
   ]);
 
   const adminName = profile?.full_name || "Super Admin Nusabook";
@@ -64,6 +68,7 @@ export default async function AdminLayout({
       initials={initials}
       pendingKycCount={unverifiedRes.count || 0}
       pendingPayoutCount={pendingPayoutRes.count || 0}
+      pendingPaymentCount={pendingPaymentRes.count || 0}
     >
       {children}
     </AdminShell>

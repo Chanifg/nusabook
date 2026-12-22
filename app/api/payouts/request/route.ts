@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getPlatformSettings } from "@/lib/platform/settings";
 
 export async function POST(req: Request) {
   try {
@@ -20,9 +21,20 @@ export async function POST(req: Request) {
     const amount = Number(body.amount);
     const notes = typeof body.notes === "string" ? body.notes.trim() : null;
 
+    const settings = await getPlatformSettings();
     if (!Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json(
         { success: false, error: "Nominal pencairan dana tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    if (amount < settings.minPayoutAmount) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Minimal penarikan dana adalah Rp ${Math.round(settings.minPayoutAmount).toLocaleString("id-ID")}.`,
+        },
         { status: 400 }
       );
     }

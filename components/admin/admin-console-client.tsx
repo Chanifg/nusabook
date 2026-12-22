@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
+import { PlatformSettingsPanel } from "@/components/admin/platform-settings-panel";
 import type {
   AdminAgentRecord,
   AdminBookingRecord,
@@ -83,8 +84,14 @@ function AdminConsoleInner({
 
   // Transactions states
   const [txStatusFilter, setTxStatusFilter] = useState<
-    "all" | "PAID" | "UNPAID" | "EXPIRED" | "CANCELLED"
+    "all" | "WAITING_VERIFICATION" | "PAID" | "UNPAID" | "EXPIRED" | "CANCELLED"
   >("all");
+  const [selectedBooking, setSelectedBooking] =
+    useState<AdminBookingRecord | null>(null);
+  const [verifyReasonInput, setVerifyReasonInput] = useState("");
+  const [verifyingBookingId, setVerifyingBookingId] = useState<string | null>(
+    null
+  );
 
   const showToast = (
     message: string,
@@ -236,6 +243,75 @@ function AdminConsoleInner({
       showToast(err?.message || "Gagal memproses payout.", "error");
     } finally {
       setProcessingPayoutId(null);
+    }
+  };
+
+  const handleVerifyBookingPayment = async (
+    action: "approve" | "request_reupload" | "reject_cancel"
+  ) => {
+    if (!selectedBooking) return;
+    setVerifyingBookingId(selectedBooking.id);
+    try {
+      const res = await fetch(
+        `/api/admin/bookings/${selectedBooking.id}/verify-payment`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action,
+            reason: verifyReasonInput.trim() || undefined,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal memproses validasi pembayaran.");
+      }
+
+      setData((prev) => {
+        const nextBookings = prev.bookings.map((b) =>
+          b.id === selectedBooking.id
+            ? {
+                ...b,
+                paymentStatus: json.status,
+                paymentRejectionReason: json.reason || null,
+              }
+            : b
+        );
+        const paidList = nextBookings.filter((b) => b.paymentStatus === "PAID");
+        const waitingList = nextBookings.filter(
+          (b) => b.paymentStatus === "WAITING_VERIFICATION"
+        );
+        return {
+          ...prev,
+          bookings: nextBookings,
+          metrics: {
+            ...prev.metrics,
+            paidBookings: paidList.length,
+            pendingPaymentCount: waitingList.length,
+            totalGmv: paidList.reduce((acc, b) => acc + b.totalAmount, 0),
+            totalPlatformFee: paidList.reduce(
+              (acc, b) => acc + b.platformFee,
+              0
+            ),
+            totalAgentEscrow: paidList.reduce(
+              (acc, b) => acc + b.agentPayoutAmount,
+              0
+            ),
+          },
+        };
+      });
+
+      showToast(json.message || "Status pembayaran berhasil diperbarui.");
+      setSelectedBooking(null);
+      setVerifyReasonInput("");
+    } catch (err: any) {
+      showToast(
+        err?.message || "Gagal memproses validasi pembayaran.",
+        "error"
+      );
+    } finally {
+      setVerifyingBookingId(null);
     }
   };
 
@@ -828,22 +904,33 @@ function AdminConsoleInner({
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5 bg-surface-container-low p-1 rounded-xl border border-outline-variant/20">
-              {(["all", "PAID", "UNPAID", "EXPIRED", "CANCELLED"] as const).map(
-                (st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setTxStatusFilter(st)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                      txStatusFilter === st
-                        ? "bg-primary text-on-primary"
-                        : "text-on-surface-variant hover:text-on-surface"
-                    }`}
-                  >
-                    {st === "all" ? "Semua" : st}
-                  </button>
-                )
-              )}
+              {(
+                [
+                  "all",
+                  "WAITING_VERIFICATION",
+                  "PAID",
+                  "UNPAID",
+                  "EXPIRED",
+                  "CANCELLED",
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setTxStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    txStatusFilter === st
+                      ? "bg-primary text-on-primary"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  {st === "all"
+                    ? "Semua"
+                    : st === "WAITING_VERIFICATION"
+                      ? `Perlu Validasi (${data.metrics.pendingPaymentCount})`
+                      : st}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -854,15 +941,16 @@ function AdminConsoleInner({
                   <th className="py-3.5 px-4">Kode Booking</th>
                   <th className="py-3.5 px-4">Mitra Agen</th>
                   <th className="py-3.5 px-4">Pemesan</th>
-                  <th className="py-3.5 px-4">Nominal & Fee 2%</th>
+                  <th className="py-3.5 px-4">Nominal Transfer &amp; Fee 2%</th>
                   <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4 text-right">Validasi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/20 text-sm">
                 {filteredBookings.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="py-10 text-center text-on-surface-variant"
                     >
                       Tidak ada transaksi ditemukan.
@@ -877,7 +965,7 @@ function AdminConsoleInner({
                         </p>
                         <p className="text-xs text-on-surface-variant">
                           {formatDateIndo(b.createdAt)} •{" "}
-                          {b.isManualEntry ? "Manual" : "Online"}
+                          {b.isManualEntry ? "Manual" : b.paymentMethod || "Online"}
                         </p>
                       </td>
                       <td className="py-4 px-4 text-xs font-semibold text-on-surface">
@@ -893,10 +981,16 @@ function AdminConsoleInner({
                       </td>
                       <td className="py-4 px-4 text-xs">
                         <p className="font-bold text-on-surface">
-                          {formatRupiah(b.totalAmount)}
+                          {formatRupiah(b.payableAmount)}
+                          {b.uniqueCode > 0 && (
+                            <span className="ml-1.5 text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                              +{b.uniqueCode}
+                            </span>
+                          )}
                         </p>
                         <p className="text-on-surface-variant">
-                          Fee 2%: {formatRupiah(b.platformFee)}
+                          Tiket: {formatRupiah(b.totalAmount)} • Fee 2%:{" "}
+                          {formatRupiah(b.platformFee)}
                         </p>
                       </td>
                       <td className="py-4 px-4">
@@ -904,13 +998,38 @@ function AdminConsoleInner({
                           className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                             b.paymentStatus === "PAID"
                               ? "bg-emerald-50 text-emerald-700"
-                              : b.paymentStatus === "UNPAID"
-                                ? "bg-amber-50 text-amber-700"
-                                : "bg-slate-100 text-slate-600"
+                              : b.paymentStatus === "WAITING_VERIFICATION"
+                                ? "bg-blue-50 text-primary border border-primary/20"
+                                : b.paymentStatus === "UNPAID"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-slate-100 text-slate-600"
                           }`}
                         >
                           {b.paymentStatus}
                         </span>
+                      </td>
+                      <td className="py-4 px-4 text-right">
+                        {b.paymentStatus === "WAITING_VERIFICATION" ||
+                        b.paymentStatus === "UNPAID" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedBooking(b);
+                              setVerifyReasonInput("");
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                              b.paymentStatus === "WAITING_VERIFICATION"
+                                ? "bg-primary text-on-primary hover:bg-primary-hover"
+                                : "border border-outline-variant/40 text-on-surface hover:bg-surface-container"
+                            }`}
+                          >
+                            {b.paymentProofUrl ? "Periksa Bukti" : "Validasi"}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-on-surface-variant">
+                            Selesai
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -983,45 +1102,23 @@ function AdminConsoleInner({
 
       {/* TAB 6: PENGATURAN PLATFORM */}
       {activeTab === "settings" && (
-        <section className="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/30 shadow-sm space-y-6">
-          <h2 className="text-lg font-bold text-on-surface">
-            Konfigurasi Operasional Platform
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Komisi Platform Default
-              </p>
-              <p className="text-xl font-extrabold text-primary mt-1">
-                {data.platformConfig.platformFeePercent}% per transaksi sukses
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Batas Waktu Bayar (TTL Lock)
-              </p>
-              <p className="text-xl font-extrabold text-on-surface mt-1">
-                {data.platformConfig.bookingTtlMinutes} menit
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Payment Gateway Driver
-              </p>
-              <p className="text-base font-bold text-on-surface mt-1 uppercase">
-                {data.platformConfig.paymentProvider}
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <p className="text-xs font-bold text-on-surface-variant uppercase">
-                Notification Driver
-              </p>
-              <p className="text-base font-bold text-on-surface mt-1 uppercase">
-                {data.platformConfig.notificationProvider}
-              </p>
-            </div>
-          </div>
-        </section>
+        <PlatformSettingsPanel
+          initialSettings={data.platformSettings}
+          infrastructure={data.infrastructure}
+          onSaved={(nextSettings) =>
+            setData((prev) => ({
+              ...prev,
+              platformSettings: nextSettings,
+              platformConfig: {
+                ...prev.platformConfig,
+                platformFeePercent: nextSettings.platformFeePercent,
+                bookingTtlMinutes: nextSettings.bookingTtlMinutes,
+                paymentProvider: nextSettings.paymentMode,
+              },
+            }))
+          }
+          onNotify={showToast}
+        />
       )}
 
       {/* Modal Detail Mitra */}
@@ -1104,6 +1201,113 @@ function AdminConsoleInner({
                 {selectedAgent.isVerified
                   ? "Cabut Verifikasi"
                   : "Verifikasi Mitra"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Validasi Bukti Pembayaran */}
+      {selectedBooking && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-surface-container-lowest p-6 shadow-xl border border-outline-variant/30 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-on-surface">
+                  Validasi Pembayaran {selectedBooking.bookingCode}
+                </h3>
+                <p className="text-xs text-on-surface-variant">
+                  {selectedBooking.customerName} • {selectedBooking.agentName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedBooking(null)}
+                className="text-on-surface-variant hover:text-on-surface"
+              >
+                <MaterialIcon name="close" className="text-xl" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs bg-surface-container-low p-4 rounded-xl border border-outline-variant/20">
+              <div>
+                <p className="text-on-surface-variant">Nominal Transfer Persis</p>
+                <p className="text-base font-extrabold text-primary">
+                  {formatRupiah(selectedBooking.payableAmount)}
+                </p>
+              </div>
+              <div>
+                <p className="text-on-surface-variant">Harga Tiket / Kode Unik</p>
+                <p className="font-bold text-on-surface">
+                  {formatRupiah(selectedBooking.totalAmount)} (+
+                  {selectedBooking.uniqueCode})
+                </p>
+              </div>
+            </div>
+
+            {selectedBooking.paymentProofUrl ? (
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-on-surface">
+                  Bukti Transfer Wisatawan
+                </p>
+                <a
+                  href={selectedBooking.paymentProofUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block rounded-xl overflow-hidden border border-outline-variant/30 bg-surface-container-low"
+                >
+                  <img
+                    src={selectedBooking.paymentProofUrl}
+                    alt={`Bukti transfer ${selectedBooking.bookingCode}`}
+                    className="max-h-72 w-full object-contain"
+                  />
+                </a>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+                Wisatawan belum mengunggah foto bukti transfer. Anda tetap dapat menyetujui jika mutasi sudah terkonfirmasi di rekening platform.
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-on-surface mb-1">
+                Catatan / Alasan Penolakan (Wajib jika meminta upload ulang atau membatalkan)
+              </label>
+              <input
+                type="text"
+                value={verifyReasonInput}
+                onChange={(e) => setVerifyReasonInput(e.target.value)}
+                placeholder="Contoh: Nominal transfer kurang Rp 147 atau foto bukti buram"
+                className="w-full rounded-xl border border-outline-variant/40 bg-surface px-3.5 py-2 text-sm text-on-surface"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={verifyingBookingId === selectedBooking.id}
+                onClick={() => handleVerifyBookingPayment("reject_cancel")}
+                className="px-3.5 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 cursor-pointer disabled:opacity-50"
+              >
+                Tolak &amp; Batalkan
+              </button>
+              <button
+                type="button"
+                disabled={verifyingBookingId === selectedBooking.id}
+                onClick={() => handleVerifyBookingPayment("request_reupload")}
+                className="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-xs font-bold hover:bg-amber-100 cursor-pointer disabled:opacity-50"
+              >
+                Minta Upload Ulang
+              </button>
+              <button
+                type="button"
+                disabled={verifyingBookingId === selectedBooking.id}
+                onClick={() => handleVerifyBookingPayment("approve")}
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover cursor-pointer disabled:opacity-50"
+              >
+                {verifyingBookingId === selectedBooking.id
+                  ? "Memproses..."
+                  : "Setujui (PAID)"}
               </button>
             </div>
           </div>

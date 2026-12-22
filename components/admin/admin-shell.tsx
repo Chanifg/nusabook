@@ -32,6 +32,7 @@ interface AdminShellProps {
   initials: string;
   pendingKycCount: number;
   pendingPayoutCount: number;
+  pendingPaymentCount?: number;
   children: React.ReactNode;
 }
 
@@ -40,6 +41,7 @@ function AdminShellInner({
   initials,
   pendingKycCount,
   pendingPayoutCount,
+  pendingPaymentCount = 0,
   children,
 }: AdminShellProps) {
   const router = useRouter();
@@ -74,7 +76,8 @@ function AdminShellInner({
     router.refresh();
   };
 
-  const totalNotifications = pendingKycCount + pendingPayoutCount;
+  const totalNotifications =
+    pendingKycCount + pendingPayoutCount + pendingPaymentCount;
 
   return (
     <div className="min-h-screen bg-surface font-body-regular text-on-surface antialiased flex">
@@ -126,7 +129,9 @@ function AdminShellInner({
                     ? pendingKycCount
                     : item.key === "payout"
                       ? pendingPayoutCount
-                      : 0;
+                      : item.key === "transactions"
+                        ? pendingPaymentCount
+                        : 0;
 
                 return (
                   <Link
@@ -279,6 +284,14 @@ function AdminShellInner({
                   </button>
                 </div>
                 <div className="space-y-2 text-xs">
+                  <Link
+                    href="/admin?tab=transactions"
+                    onClick={() => setShowNotifPopover(false)}
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors"
+                  >
+                    <span>Bukti Transfer Menunggu Validasi</span>
+                    <span className="font-bold text-rose-700">{pendingPaymentCount}</span>
+                  </Link>
                   <Link
                     href="/admin?tab=kyc"
                     onClick={() => setShowNotifPopover(false)}

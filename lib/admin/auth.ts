@@ -1,6 +1,12 @@
 import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { calculateSettlement } from "@/lib/admin/settlement";
+import {
+  getInfrastructureStatus,
+  getPlatformSettings,
+  type InfrastructureStatus,
+  type PlatformSettings,
+} from "@/lib/platform/settings";
 
 export interface AdminAuthSuccess {
   ok: true;
@@ -113,9 +119,15 @@ export interface AdminBookingRecord {
   customerEmail: string;
   paxCount: number;
   totalAmount: number;
+  uniqueCode: number;
+  payableAmount: number;
   platformFee: number;
   agentPayoutAmount: number;
   paymentStatus: string;
+  paymentMethod: string | null;
+  paymentProofUrl: string | null;
+  paymentProofUploadedAt: string | null;
+  paymentRejectionReason: string | null;
   isManualEntry: boolean;
   createdAt: string;
 }
@@ -131,6 +143,7 @@ export interface AdminDashboardPayload {
     activeAgents: number;
     totalBookings: number;
     paidBookings: number;
+    pendingPaymentCount: number;
     totalGmv: number;
     totalPlatformFee: number;
     totalAgentEscrow: number;
@@ -144,6 +157,8 @@ export interface AdminDashboardPayload {
     notificationProvider: string;
     pdpEncryptionEnabled: boolean;
   };
+  platformSettings: PlatformSettings;
+  infrastructure: InfrastructureStatus;
   syncedAt: string;
 }
 
@@ -151,7 +166,8 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
   const serviceClient = createAdminServiceClient();
   const db = serviceClient || (await createClient());
 
-  const [agentsRes, packagesRes, bookingsRes, payoutsRes] = await Promise.all([
+  const [agentsRes, packagesRes, bookingsRes, payoutsRes, platformSettings] =
+    await Promise.all([
     db
       .from("travel_agents")
       .select(
@@ -162,7 +178,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
     db
       .from("bookings")
       .select(
-        "id, booking_code, agent_id, customer_name, customer_email, pax_count, total_amount, platform_fee, agent_payout_amount, payment_status, is_manual_entry, created_at"
+        "id, booking_code, agent_id, customer_name, customer_email, total_pax, total_amount, unique_code, payable_amount, platform_fee, agent_payout_amount, payment_status, payment_method, payment_proof_url, payment_proof_uploaded_at, payment_rejection_reason, is_manual_entry, created_at"
       )
       .order("created_at", { ascending: false })
       .limit(200),
@@ -173,6 +189,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       )
       .order("requested_at", { ascending: false })
       .limit(100),
+    getPlatformSettings(),
   ]);
 
   const rawAgents = (agentsRes.data || []) as any[];
@@ -245,23 +262,36 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
     };
   });
 
-  const bookings: AdminBookingRecord[] = rawBookings.map((b) => ({
-    id: b.id,
-    bookingCode: b.booking_code,
-    agentId: b.agent_id,
-    agentName: agentNameMap.get(b.agent_id) || "Mitra Agen",
-    customerName: b.customer_name,
-    customerEmail: b.customer_email,
-    paxCount: Number(b.pax_count || 0),
-    totalAmount: Number(b.total_amount || 0),
-    platformFee: Number(b.platform_fee || 0),
-    agentPayoutAmount: Number(b.agent_payout_amount || 0),
-    paymentStatus: b.payment_status,
-    isManualEntry: Boolean(b.is_manual_entry),
-    createdAt: b.created_at,
-  }));
+  const bookings: AdminBookingRecord[] = rawBookings.map((b) => {
+    const totalAmount = Number(b.total_amount || 0);
+    const uniqueCode = Number(b.unique_code || 0);
+    return {
+      id: b.id,
+      bookingCode: b.booking_code,
+      agentId: b.agent_id,
+      agentName: agentNameMap.get(b.agent_id) || "Mitra Agen",
+      customerName: b.customer_name,
+      customerEmail: b.customer_email,
+      paxCount: Number(b.total_pax || b.pax_count || 0),
+      totalAmount,
+      uniqueCode,
+      payableAmount: Number(b.payable_amount || totalAmount + uniqueCode),
+      platformFee: Number(b.platform_fee || 0),
+      agentPayoutAmount: Number(b.agent_payout_amount || 0),
+      paymentStatus: b.payment_status,
+      paymentMethod: b.payment_method || null,
+      paymentProofUrl: b.payment_proof_url || null,
+      paymentProofUploadedAt: b.payment_proof_uploaded_at || null,
+      paymentRejectionReason: b.payment_rejection_reason || null,
+      isManualEntry: Boolean(b.is_manual_entry),
+      createdAt: b.created_at,
+    };
+  });
 
   const paidList = bookings.filter((b) => b.paymentStatus === "PAID");
+  const waitingPaymentList = bookings.filter(
+    (b) => b.paymentStatus === "WAITING_VERIFICATION"
+  );
   const pendingPayouts = payouts.filter((p) => p.status === "REQUESTED");
 
   return {
@@ -275,6 +305,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       activeAgents: agents.filter((a) => a.isActive).length,
       totalBookings: bookings.length,
       paidBookings: paidList.length,
+      pendingPaymentCount: waitingPaymentList.length,
       totalGmv: paidList.reduce((acc, b) => acc + b.totalAmount, 0),
       totalPlatformFee: paidList.reduce((acc, b) => acc + b.platformFee, 0),
       totalAgentEscrow: paidList.reduce((acc, b) => acc + b.agentPayoutAmount, 0),
@@ -282,12 +313,14 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardPayload> {
       pendingPayoutAmount: pendingPayouts.reduce((acc, p) => acc + p.amount, 0),
     },
     platformConfig: {
-      platformFeePercent: 2,
-      bookingTtlMinutes: 20,
-      paymentProvider: process.env.PAYMENT_PROVIDER || "mock",
+      platformFeePercent: platformSettings.platformFeePercent,
+      bookingTtlMinutes: platformSettings.bookingTtlMinutes,
+      paymentProvider: platformSettings.paymentMode,
       notificationProvider: process.env.NOTIFICATION_PROVIDER || "mock",
       pdpEncryptionEnabled: true,
     },
+    platformSettings,
+    infrastructure: getInfrastructureStatus(),
     syncedAt: new Date().toISOString(),
   };
 }
