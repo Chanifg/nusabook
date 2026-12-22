@@ -52,8 +52,8 @@ test("Manual Payment Task 3: Proof upload API validates files and updates WAITIN
 });
 
 test("Manual Payment Task 4 & 5: Super Admin verification API & Console UI handle approve, request_reupload, and reject_cancel", () => {
-  assert.equal(exists("app/api/admin/bookings/[id]/verify-payment/route.ts"), true);
-  const verifyApi = read("app/api/admin/bookings/[id]/verify-payment/route.ts");
+  assert.equal(exists("app/api/admin/bookings/[bookingCode]/verify-payment/route.ts"), true);
+  const verifyApi = read("app/api/admin/bookings/[bookingCode]/verify-payment/route.ts");
   assert.ok(verifyApi.includes("requireSuperAdmin"), "Verify payment API must enforce requireSuperAdmin");
   assert.ok(verifyApi.includes("confirm_trip_quota"), "Approve action must call confirm_trip_quota");
   assert.ok(verifyApi.includes("release_trip_quota"), "Reject cancel action must call release_trip_quota");

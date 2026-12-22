@@ -4,9 +4,12 @@ import { createAdminServiceClient, requireSuperAdmin } from "@/lib/admin/auth";
 import { bookingStore } from "@/lib/booking-store";
 import { getNotificationProvider } from "@/lib/notifications";
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ bookingCode: string }> }
 ) {
   try {
     const auth = await requireSuperAdmin();
@@ -17,7 +20,7 @@ export async function POST(
       );
     }
 
-    const { id } = await params;
+    const { bookingCode: identifier } = await params;
     const body = await request.json().catch(() => ({}));
     const action = body.action as
       | "approve"
@@ -45,11 +48,13 @@ export async function POST(
     }
 
     const db = createAdminServiceClient() || (await createClient());
+    const lookupCol = UUID_REGEX.test(identifier) ? "id" : "booking_code";
+
     const { data: booking, error: fetchErr } = (await (db.from("bookings") as any)
       .select(
         "id, booking_code, schedule_id, total_pax, total_amount, payable_amount, payment_status, customer_name, customer_email, customer_whatsapp"
       )
-      .eq("id", id)
+      .eq(lookupCol, identifier)
       .maybeSingle()) as any;
 
     if (fetchErr) {
