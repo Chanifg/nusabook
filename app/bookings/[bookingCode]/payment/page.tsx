@@ -66,6 +66,7 @@ export default function BookingPaymentPage({
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -221,6 +222,27 @@ export default function BookingPaymentPage({
     }
   };
 
+  const handleCancelBooking = async () => {
+    setCancelling(true);
+    setUploadError(null);
+    try {
+      const res = await fetch(`/api/bookings/${bookingCode}/cancel`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal membatalkan pesanan.");
+      }
+      setBooking((prev) =>
+        prev ? { ...prev, payment_status: "CANCELLED" } : null
+      );
+    } catch (err: any) {
+      setUploadError(err?.message || "Gagal membatalkan pesanan.");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-surface flex items-center justify-center p-6">
@@ -272,11 +294,12 @@ export default function BookingPaymentPage({
   const agentBankAccountNumber =
     booking.travel_agents?.bank_account_number || primaryBank.accountNumber;
   const isWaiting = booking.payment_status === "WAITING_VERIFICATION";
+  const isPaidAfterExpired = booking.payment_status === "PAID_AFTER_EXPIRED";
   const isExpiredOrCancelled =
     booking.payment_status === "EXPIRED" || booking.payment_status === "CANCELLED";
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface flex flex-col">
+    <div className="min-h-screen bg-surface text-on-surface flex flex-col overflow-x-hidden">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-surface-container-lowest/95 backdrop-blur-md border-b border-outline-variant/20">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
@@ -306,6 +329,18 @@ export default function BookingPaymentPage({
               </p>
               <p className="text-xs text-slate-500 pt-1">
                 Halaman ini memeriksa status secara otomatis setiap 10 detik dan akan langsung membuka E-Ticket begitu disetujui.
+              </p>
+            </div>
+          </div>
+        ) : isPaidAfterExpired ? (
+          <div className="rounded-2xl bg-amber-50 border border-amber-300 p-5 flex items-start gap-3.5">
+            <MaterialIcon name="warning" className="text-2xl text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h1 className="text-base font-bold text-amber-900">
+                Pembayaran Diterima Setelah Batas Waktu (PAID_AFTER_EXPIRED)
+              </h1>
+              <p className="text-sm text-amber-800">
+                Dana Anda tercatat masuk setelah batas waktu berakhir. Tim Super Admin akan meninjau ketersediaan kursi atau memproses pengembalian dana (refund).
               </p>
             </div>
           </div>
@@ -441,6 +476,13 @@ export default function BookingPaymentPage({
                         NMID: {platformAccounts.qris.nmid}
                       </p>
                     </div>
+                    <a
+                      href={`/api/qris/image?url=${encodeURIComponent(platformAccounts.qris.imageUrl)}&download=1`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-primary/30 text-primary text-xs font-bold hover:bg-primary/5"
+                    >
+                      <MaterialIcon name="download" className="text-sm" />
+                      Simpan / Download Gambar QRIS
+                    </a>
                     <p className="text-xs text-on-surface-variant max-w-sm">
                       Pindai kode QRIS di atas melalui m-Banking atau e-Wallet (GoPay, OVO, DANA, ShopeePay), masukkan nominal persis, lalu unggah bukti transfer di bawah.
                     </p>
@@ -507,7 +549,7 @@ export default function BookingPaymentPage({
                       onClick={loadBooking}
                       className="w-full py-2.5 rounded-xl border border-primary/30 text-primary text-xs font-bold hover:bg-primary/5 cursor-pointer"
                     >
-                      Periksa Status Verifikasi Sekarang
+                      Saya Sudah Bayar / Cek Status
                     </button>
                   </div>
                 ) : (
@@ -563,6 +605,15 @@ export default function BookingPaymentPage({
                           <span>Kirim Bukti Pembayaran</span>
                         </>
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={cancelling}
+                      onClick={handleCancelBooking}
+                      className="w-full py-2.5 px-4 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+                    >
+                      {cancelling ? "Membatalkan Pesanan..." : "Batalkan Pesanan & Lepas Kuota"}
                     </button>
                   </form>
                 )}

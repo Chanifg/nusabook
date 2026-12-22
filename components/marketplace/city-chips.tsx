@@ -9,13 +9,14 @@ interface CityChipsProps {
 
 export const POPULAR_CITIES = [
   "Semua Destinasi",
-  "Magelang",
-  "Bromo",
-  "Malang",
-  "Banyuwangi",
-  "Dieng",
-  "Yogyakarta",
   "Labuan Bajo",
+  "Bromo",
+  "Bali",
+  "Magelang",
+  "Yogyakarta",
+  "Dieng",
+  "Banyuwangi",
+  "Jepara",
 ];
 
 export function CityChips({ selectedCity, onSelectCity }: CityChipsProps) {

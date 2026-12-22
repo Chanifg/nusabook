@@ -12,34 +12,9 @@ export interface TripReviewItem {
   createdAt: string;
 }
 
-const IN_MEMORY_REVIEWS: TripReviewItem[] = [
-  {
-    id: "rev-seed-1",
-    bookingCode: "NSB-20261010-8821",
-    packageSlug: "sunrise-lava-tour-merapi",
-    customerName: "Anindya Paramitha",
-    rating: 5,
-    tags: ["Tour Leader Ramah", "Tepat Waktu", "Armada Jeep Prima"],
-    comment: "Driver Jeep sangat berpengalaman dan ramah, dokumentasi foto di Bunker Kaliadem hasilnya jernih sekali!",
-    createdAt: "2026-10-12T09:15:00Z",
-  },
-  {
-    id: "rev-seed-2",
-    bookingCode: "NSB-20261011-4410",
-    packageSlug: "bromo-sunrise-savana",
-    customerName: "Raka Pratama Wijaya",
-    rating: 5,
-    tags: ["Tepat Waktu", "Rute & Spot Indah", "Dokumentasi Keren"],
-    comment: "Penjemputan di Stasiun Malang tepat waktu jam 00:15 WIB, dapat spot sunrise terbaik di Penanjakan 1.",
-    createdAt: "2026-10-14T11:30:00Z",
-  },
-];
-
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const packageSlug = searchParams.get("packageSlug");
-
-  let reviews = [...IN_MEMORY_REVIEWS];
 
   try {
     const supabase = await createClient();
@@ -53,80 +28,97 @@ export async function GET(request: Request) {
     }
 
     const { data, error } = await query;
-    if (!error && Array.isArray(data) && data.length > 0) {
-      const dbReviews: TripReviewItem[] = data.map((r: any) => ({
-        id: r.id,
-        bookingCode: r.booking_code,
-        packageSlug: r.package_slug || packageSlug || "sunrise-lava-tour-merapi",
-        customerName: r.customer_name || "Wisatawan Terverifikasi",
-        rating: Number(r.rating || 5),
-        tags: Array.isArray(r.tags) ? r.tags : ["Terverifikasi"],
-        comment: r.comment || "",
-        createdAt: r.created_at || new Date().toISOString(),
-      }));
-      reviews = [...dbReviews, ...reviews];
+    if (error) {
+      return NextResponse.json(
+        { reviews: [], averageRating: 0, totalReviews: 0, error: error.message },
+        { status: 500 }
+      );
     }
-  } catch {
-    // Fallback to in-memory seed + session reviews
+
+    const dbReviews: TripReviewItem[] = (Array.isArray(data) ? data : []).map((r: any) => ({
+      id: r.id,
+      bookingCode: r.booking_code,
+      packageSlug: r.package_slug || packageSlug || "",
+      customerName: r.customer_name || "Wisatawan Terverifikasi",
+      rating: Number(r.rating || 5),
+      tags: Array.isArray(r.tags) ? r.tags : ["Terverifikasi"],
+      comment: r.comment || "",
+      createdAt: r.created_at || new Date().toISOString(),
+    }));
+
+    const averageRating =
+      dbReviews.length > 0
+        ? Number(
+            (
+              dbReviews.reduce((acc, item) => acc + item.rating, 0) / dbReviews.length
+            ).toFixed(1)
+          )
+        : 0;
+
+    return NextResponse.json({
+      reviews: dbReviews,
+      averageRating,
+      totalReviews: dbReviews.length,
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { reviews: [], averageRating: 0, totalReviews: 0, error: err?.message || "Gagal memuat ulasan" },
+      { status: 500 }
+    );
   }
-
-  const filtered = packageSlug
-    ? reviews.filter((r) => r.packageSlug === packageSlug || r.packageSlug === "all")
-    : reviews;
-
-  const displayList = filtered.length > 0 ? filtered : IN_MEMORY_REVIEWS;
-  const averageRating =
-    displayList.reduce((acc, item) => acc + item.rating, 0) / displayList.length;
-
-  return NextResponse.json({
-    reviews: displayList,
-    averageRating: Number(averageRating.toFixed(1)),
-    totalReviews: displayList.length + 126,
-  });
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const supabase = await createClient();
     const {
-      bookingCode = "NSB-20261018-001",
-      packageSlug = "all",
-      customerName = "Wisatawan NusaBook",
-      rating = 5,
-      tags = ["Tour Leader Ramah"],
-      comment = "",
-    } = body;
+      data: { user },
+      error: authErr,
+    } = await supabase.auth.getUser();
 
-    const cleanRating = Math.min(5, Math.max(1, Number(rating) || 5));
-
-    const newReview: TripReviewItem = {
-      id: `rev-${Date.now()}`,
-      bookingCode: String(bookingCode).trim(),
-      packageSlug: String(packageSlug).trim() || "all",
-      customerName: String(customerName).trim() || "Wisatawan NusaBook",
-      rating: cleanRating,
-      tags: Array.isArray(tags) ? tags : [],
-      comment: String(comment).trim(),
-      createdAt: new Date().toISOString(),
-    };
-
-    IN_MEMORY_REVIEWS.unshift(newReview);
-
-    try {
-      const supabase = await createClient();
-      await (supabase.from("reviews" as any) as any).insert({
-        booking_code: newReview.bookingCode,
-        package_slug: newReview.packageSlug,
-        customer_name: newReview.customerName,
-        rating: newReview.rating,
-        tags: newReview.tags,
-        comment: newReview.comment,
-      });
-    } catch {
-      // Fallback retained in IN_MEMORY_REVIEWS
+    if (authErr || !user) {
+      return NextResponse.json(
+        { error: "Silakan masuk ke akun Anda terlebih dahulu untuk mengirim ulasan." },
+        { status: 401 }
+      );
     }
 
-    return NextResponse.json({ success: true, review: newReview }, { status: 201 });
+    const body = await request.json();
+    const bookingCode = String(body.bookingCode || "").trim();
+    const packageSlug = String(body.packageSlug || "").trim();
+    const customerName = String(body.customerName || "").trim() || "Wisatawan Nusabook";
+    const comment = String(body.comment || "").trim();
+    const tags = Array.isArray(body.tags) ? body.tags.map(String).slice(0, 5) : [];
+    const cleanRating = Math.min(5, Math.max(1, Number(body.rating) || 5));
+
+    if (!bookingCode || !packageSlug || !comment) {
+      return NextResponse.json(
+        { error: "Kode booking, paket wisata, dan isi ulasan wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    const { data: inserted, error: insertErr } = await (supabase.from("reviews" as any) as any)
+      .insert({
+        booking_code: bookingCode,
+        package_slug: packageSlug,
+        customer_id: user.id,
+        customer_name: customerName,
+        rating: cleanRating,
+        tags,
+        comment,
+      })
+      .select("*")
+      .single();
+
+    if (insertErr) {
+      return NextResponse.json(
+        { error: insertErr.message || "Gagal menyimpan ulasan perjalanan." },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json({ success: true, review: inserted }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message || "Gagal menyimpan ulasan perjalanan." },

@@ -84,7 +84,13 @@ function AdminConsoleInner({
 
   // Transactions states
   const [txStatusFilter, setTxStatusFilter] = useState<
-    "all" | "WAITING_VERIFICATION" | "PAID" | "UNPAID" | "EXPIRED" | "CANCELLED"
+    | "all"
+    | "WAITING_VERIFICATION"
+    | "PAID_AFTER_EXPIRED"
+    | "PAID"
+    | "UNPAID"
+    | "EXPIRED"
+    | "CANCELLED"
   >("all");
   const [selectedBooking, setSelectedBooking] =
     useState<AdminBookingRecord | null>(null);
@@ -243,6 +249,36 @@ function AdminConsoleInner({
       showToast(err?.message || "Gagal memproses payout.", "error");
     } finally {
       setProcessingPayoutId(null);
+    }
+  };
+
+  const handleResolveFlagged = async (
+    bookingCode: string,
+    resolution: "CONFIRM_MANUAL" | "REFUND"
+  ) => {
+    setVerifyingBookingId(bookingCode);
+    try {
+      const res = await fetch(`/api/admin/bookings/${bookingCode}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resolution }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal memproses resolusi PAID_AFTER_EXPIRED.");
+      }
+      const nextStatus = resolution === "CONFIRM_MANUAL" ? "PAID" : "REFUNDED";
+      setData((prev) => ({
+        ...prev,
+        bookings: prev.bookings.map((b) =>
+          b.bookingCode === bookingCode ? { ...b, paymentStatus: nextStatus } : b
+        ),
+      }));
+      showToast(json.message || `Status ${bookingCode} diperbarui menjadi ${nextStatus}.`);
+    } catch (err: any) {
+      showToast(err?.message || "Gagal memproses resolusi.", "error");
+    } finally {
+      setVerifyingBookingId(null);
     }
   };
 
@@ -908,6 +944,7 @@ function AdminConsoleInner({
                 [
                   "all",
                   "WAITING_VERIFICATION",
+                  "PAID_AFTER_EXPIRED",
                   "PAID",
                   "UNPAID",
                   "EXPIRED",
@@ -1009,7 +1046,26 @@ function AdminConsoleInner({
                         </span>
                       </td>
                       <td className="py-4 px-4 text-right">
-                        {b.paymentStatus === "WAITING_VERIFICATION" ||
+                        {b.paymentStatus === "PAID_AFTER_EXPIRED" ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={verifyingBookingId === b.bookingCode}
+                              onClick={() => handleResolveFlagged(b.bookingCode, "CONFIRM_MANUAL")}
+                              className="px-2.5 py-1 rounded-lg bg-primary text-on-primary text-[11px] font-bold cursor-pointer"
+                            >
+                              Konfirmasi
+                            </button>
+                            <button
+                              type="button"
+                              disabled={verifyingBookingId === b.bookingCode}
+                              onClick={() => handleResolveFlagged(b.bookingCode, "REFUND")}
+                              className="px-2.5 py-1 rounded-lg border border-rose-300 bg-rose-50 text-rose-700 text-[11px] font-bold cursor-pointer"
+                            >
+                              Refund
+                            </button>
+                          </div>
+                        ) : b.paymentStatus === "WAITING_VERIFICATION" ||
                         b.paymentStatus === "UNPAID" ? (
                           <button
                             type="button"

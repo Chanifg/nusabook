@@ -38,10 +38,10 @@ const BOOKINGS_KEY = "nusabook_customer_bookings_v1";
 const WISHLIST_KEY = "nusabook_customer_wishlist_v1";
 
 export const DEFAULT_DEMO_CUSTOMER: CustomerProfileSession = {
-  id: "cust-demo-001",
-  fullName: "Anindya Paramitha",
-  email: "anindya.paramitha@gmail.com",
-  phoneNumber: "081234567890",
+  id: "00000000-0000-0000-0000-000000000101",
+  fullName: "Nadia Kusuma Wardani",
+  email: "nadia.kusuma@nusabook-demo.id",
+  phoneNumber: "085291043312",
   role: "customer",
   city: "Yogyakarta",
   whatsappReminderEnabled: true,
@@ -50,67 +50,36 @@ export const DEFAULT_DEMO_CUSTOMER: CustomerProfileSession = {
 export const DEFAULT_SAVED_TRAVELERS: SavedTravelerItem[] = [
   {
     id: "trv-1",
-    fullName: "Anindya Paramitha",
-    idCardNumber: "3404015208980001",
+    fullName: "Nadia Kusuma Wardani",
+    idCardNumber: "3471024805970002",
     gender: "FEMALE",
-    phoneNumber: "081234567890",
-    emergencyContact: "081122334455 (Bapak Hendra)",
-    specialNotes: "Alergi seafood udang",
+    phoneNumber: "085291043312",
+    emergencyContact: "081568901122 (Ibu Retno)",
+    specialNotes: "Preferensi kursi tengah / tidak merokok",
   },
   {
     id: "trv-2",
-    fullName: "Raka Pratama Wijaya",
-    idCardNumber: "3404011403960002",
+    fullName: "Raka Aditya Putra",
+    idCardNumber: "3471021908950004",
     gender: "MALE",
-    phoneNumber: "081298765432",
-    emergencyContact: "081234567890 (Anindya)",
-    specialNotes: "Ukuran jaket L",
+    phoneNumber: "081392004411",
+    emergencyContact: "085291043312 (Nadia)",
+    specialNotes: "Ukuran jaket gunung L",
   },
   {
     id: "trv-3",
-    fullName: "Nadia Putri Lestari",
-    idCardNumber: "3573014511990003",
-    gender: "FEMALE",
-    phoneNumber: "081345678901",
-    emergencyContact: "081234567890 (Anindya)",
+    fullName: "Bagus Setiawan",
+    idCardNumber: "3578041103940001",
+    gender: "MALE",
+    phoneNumber: "081328447719",
+    emergencyContact: "081234008811 (Bapak Sutrisno)",
     specialNotes: "Tidak mabuk darat",
   },
 ];
 
-export const DEFAULT_CUSTOMER_BOOKINGS: ClaimedBookingSummary[] = [
-  {
-    bookingCode: "NSB-20261018-001",
-    tripTitle: "Sunrise Lava Tour Merapi & Bunker Kaliadem",
-    operatorName: "Pesona Merapi Tour & Travel",
-    departureDate: "2026-10-24",
-    meetingPoint: "Basecamp Pesona Merapi, Kaliurang KM 22, Sleman",
-    totalPax: 2,
-    totalAmount: 500000,
-    paymentStatus: "PAID",
-    agentSlug: "pesona-merapi",
-    packageSlug: "sunrise-lava-tour-merapi",
-    createdAt: "2026-10-10T08:30:00Z",
-  },
-  {
-    bookingCode: "NSB-20261018-QRVM",
-    tripTitle: "Open Trip Bromo Sunrise & Savana Teletubbies 1D",
-    operatorName: "Pesona Nusantara Tour (Malang)",
-    departureDate: "2026-10-18",
-    meetingPoint: "Stasiun Malang Kota Baru Pintu Timur",
-    totalPax: 2,
-    totalAmount: 900000,
-    paymentStatus: "UNPAID",
-    agentSlug: "bromo-overland",
-    packageSlug: "bromo-sunrise-savana",
-    createdAt: "2026-10-12T14:15:00Z",
-  },
-];
+export const DEFAULT_CUSTOMER_BOOKINGS: ClaimedBookingSummary[] = [];
 
-export const DEFAULT_WISHLIST_SLUGS: string[] = [
-  "sunrise-lava-tour-merapi",
-  "labuan-bajo-komodo-phinisi",
-  "kawah-ijen-blue-fire",
-];
+export const DEFAULT_WISHLIST_SLUGS: string[] = [];
 
 export function maskCustomerNik(nik?: string | null): string {
   if (!nik || nik.length < 16) return "3404************";

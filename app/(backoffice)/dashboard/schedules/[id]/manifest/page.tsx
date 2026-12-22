@@ -8,6 +8,7 @@ import {
 import { PrintButton } from "@/components/manifest/print-button";
 import { BroadcastModal } from "@/components/manifest/broadcast-modal";
 import { MaterialIcon } from "@/components/ui/icon";
+import { maskNik } from "@/lib/security/pdp-crypto";
 
 interface ManifestPageProps {
   params: Promise<{ id: string }>;
@@ -339,7 +340,7 @@ export default async function ManifestPage({ params }: ManifestPageProps) {
                     </div>
                   </td>
                   <td className="py-2 px-3 font-mono border-r border-slate-200">
-                    {p.idCardNumber || "-"}
+                    {p.idCardNumber ? maskNik(p.idCardNumber) : "-"}
                   </td>
                   <td className="py-2 px-3 font-mono border-r border-slate-200">
                     {p.phoneNumber || "-"}

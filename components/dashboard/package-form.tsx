@@ -39,17 +39,16 @@ export function PackageForm({
     initialData?.category || "open_trip"
   );
   const [destinationCity, setDestinationCity] = useState(
-    initialData?.destination_city || "Kab. Probolinggo (Bromo)"
+    initialData?.destination_city || ""
   );
   const [durationDays, setDurationDays] = useState(initialData?.duration_days || 1);
   const [durationNights, setDurationNights] = useState(initialData?.duration_nights || 0);
   const [meetingPoint, setMeetingPoint] = useState(
-    initialData?.meeting_point || "Stasiun Malang Kotabaru"
+    initialData?.meeting_point || ""
   );
   const [description, setDescription] = useState(initialData?.description || "");
   const [thumbnailUrl, setThumbnailUrl] = useState(
-    initialData?.thumbnail_url ||
-      "https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=800&q=80"
+    initialData?.thumbnail_url || "/images/trips/bromo-sunrise.jpg"
   );
   const [activeStep, setActiveStep] = useState(1);
 
@@ -58,10 +57,9 @@ export function PackageForm({
     Array.isArray(initialData?.facilities_included) && initialData.facilities_included.length > 0
       ? (initialData.facilities_included as string[])
       : [
-          "Jeep Hardtop 4x4 & BBM Bromo",
-          "Tiket Masuk TNBTS & SIMAKSI",
-          "Asuransi Wisata Jasa Raharja",
-          "Tour Leader / Kru Lapangan",
+          "Transportasi AC / Armada Wisata",
+          "Tiket Masuk Kawasan Wisata",
+          "Pemandu Lokal / Tour Leader",
         ]
   );
   const [newInclusion, setNewInclusion] = useState("");
@@ -69,7 +67,7 @@ export function PackageForm({
   const [exclusions, setExclusions] = useState<string[]>(
     Array.isArray(initialData?.facilities_excluded) && initialData.facilities_excluded.length > 0
       ? (initialData.facilities_excluded as string[])
-      : ["Pengeluaran pribadi & jajan", "Sewa kuda di Laut Pasir"]
+      : ["Pengeluaran pribadi", "Transportasi ke titik kumpul"]
   );
   const [newExclusion, setNewExclusion] = useState("");
 
@@ -81,14 +79,9 @@ export function PackageForm({
           day: 1,
           activities: [
             {
-              time: "00:15",
-              title: "Meeting Point & Penataan Logistik",
-              description: "Berkumpul di meeting point, presensi QR boarding pass.",
-            },
-            {
-              time: "03:30",
-              title: "Tiba di Penanjakan 1 Bromo",
-              description: "Persiapan spot golden sunrise dan foto Milky Way.",
+              time: "07:00",
+              title: "Berkumpul di Titik Kumpul & Briefing",
+              description: "Presensi QR e-ticket bersama pemandu sebelum keberangkatan.",
             },
           ],
         },
@@ -192,6 +185,20 @@ export function PackageForm({
     if (!destinationCity.trim()) {
       setErrorMessage("Kota destinasi wajib diisi");
       return;
+    }
+
+    const cleanThumbnail = thumbnailUrl.trim();
+    if (cleanThumbnail) {
+      try {
+        const parsedThumb = new URL(cleanThumbnail);
+        if (parsedThumb.protocol !== "https:") {
+          setErrorMessage("URL gambar thumbnail wajib menggunakan protokol https:// yang valid.");
+          return;
+        }
+      } catch {
+        setErrorMessage("Format URL gambar thumbnail tidak valid.");
+        return;
+      }
     }
 
     setIsSubmitting(true);

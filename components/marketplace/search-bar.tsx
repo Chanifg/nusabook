@@ -20,7 +20,7 @@ interface SearchBarProps {
 const TRENDING_SEARCHES = [
   { label: "🔥 Bromo Sunrise Midnight", query: "Bromo" },
   { label: "⛵ Phinisi Komodo 3D2N", query: "Komodo" },
-  { label: "🤿 Snorkeling Menjangan", query: "Menjangan" },
+  { label: "🏝️ Nusa Penida Bali", query: "Nusa Penida" },
   { label: "🌋 Kawah Ijen Blue Fire", query: "Ijen" },
   { label: "🌊 Karimunjawa Bahari", query: "Karimunjawa" },
 ];

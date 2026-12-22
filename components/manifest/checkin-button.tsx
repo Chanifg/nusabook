@@ -47,44 +47,29 @@ export function CheckinButton({
     const nextTime = nextChecked ? nowIso : null;
 
     try {
-      // Mock data atau demonstrasi UI di browser: simulasi delay spinner
-      if (passengerId.startsWith("mock-") || passengerId.startsWith("demo-")) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      } else {
-        // Coba sinkronisasi ke API manifes checkin
-        const response = await fetch("/api/manifest/checkin", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            passengerId,
-            isCheckedIn: nextChecked,
-          }),
-        });
+      const response = await fetch("/api/manifest/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          passengerId,
+          isCheckedIn: nextChecked,
+        }),
+      });
 
-        if (!response.ok) {
-          // Fallback anggap mock jika sesi lokal belum terhubung ke database
-          await new Promise((resolve) => setTimeout(resolve, 400));
-        } else {
-          const result = await response.json();
-          if (result?.passenger?.checked_in_at) {
-            setCheckedTime(result.passenger.checked_in_at);
-          }
-        }
+      if (!response.ok) {
+        return;
       }
 
+      const result = await response.json();
+      const resolvedTime = result?.passenger?.checked_in_at || nextTime;
+
       setIsChecked(nextChecked);
-      setCheckedTime(nextTime);
+      setCheckedTime(nextChecked ? resolvedTime : null);
       if (onToggle) {
-        onToggle(nextChecked, nextTime);
+        onToggle(nextChecked, nextChecked ? resolvedTime : null);
       }
-    } catch (err) {
-      // Fallback mulus untuk mock preview tanpa crash
-      console.warn("Check-in fallback ke mock lokal:", err);
-      setIsChecked(nextChecked);
-      setCheckedTime(nextTime);
-      if (onToggle) {
-        onToggle(nextChecked, nextTime);
-      }
+    } catch {
+      // Keep previous checked state on network error
     } finally {
       setIsLoading(false);
     }

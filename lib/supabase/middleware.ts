@@ -1,16 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import type { Database } from "@/types/database.types";
+import { getSupabasePublicConfig } from "./config";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   });
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0";
+  const { url, anonKey } = getSupabasePublicConfig();
 
-  const supabase = createServerClient<any>(supabaseUrl, supabaseAnonKey, {
+  const supabase = createServerClient<any>(url, anonKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -21,15 +20,20 @@ export async function updateSession(request: NextRequest) {
           request,
         });
         cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
+          supabaseResponse.cookies.set(name, value, {
+            ...options,
+            sameSite: options?.sameSite || "lax",
+            secure:
+              options?.secure !== undefined
+                ? options.secure
+                : process.env.NODE_ENV === "production",
+          })
         );
       },
     },
   });
 
-  // Refresh auth session
   await supabase.auth.getUser();
 
   return supabaseResponse;
 }
-

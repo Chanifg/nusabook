@@ -34,12 +34,12 @@ interface PackageCardProps {
 export function PackageCard({ packageData }: PackageCardProps) {
   const isSoldOut = packageData.availableQuota <= 0;
   const isUrgent = packageData.availableQuota > 0 && packageData.availableQuota <= 3;
-  const rating = packageData.rating || 4.9;
-  const reviewCount = packageData.reviewCount || 184;
+  const rating = packageData.rating ?? 5.0;
+  const reviewCount = packageData.reviewCount ?? 0;
 
   const occupancyPercent = Math.min(
     100,
-    Math.round(((packageData.totalQuota - packageData.availableQuota) / packageData.totalQuota) * 100)
+    Math.round(((packageData.totalQuota - packageData.availableQuota) / Math.max(1, packageData.totalQuota)) * 100)
   );
 
   return (
@@ -51,6 +51,12 @@ export function PackageCard({ packageData }: PackageCardProps) {
             <img
               src={packageData.thumbnailUrl}
               alt={packageData.title}
+              onError={(e) => {
+                if (!e.currentTarget.dataset.fallbackApplied) {
+                  e.currentTarget.dataset.fallbackApplied = "1";
+                  e.currentTarget.src = "/images/trips/bromo-sunrise.jpg";
+                }
+              }}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
             />
           ) : (
@@ -101,7 +107,9 @@ export function PackageCard({ packageData }: PackageCardProps) {
             <div className="flex items-center gap-1 bg-black/50 px-2 py-0.5 rounded-md backdrop-blur-xs text-xs font-bold text-amber-400">
               <Star className="w-3 h-3 fill-amber-400" />
               <span>{rating}</span>
-              <span className="text-white/60 font-normal">({reviewCount})</span>
+              <span className="text-white/60 font-normal">
+                {reviewCount > 0 ? `(${reviewCount})` : "(Baru)"}
+              </span>
             </div>
           </div>
         </div>

@@ -1,5 +1,7 @@
 import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { getSupabasePublicConfig } from "@/lib/supabase/config";
+import { hasServiceRoleKey } from "@/lib/supabase/admin";
 import { calculateSettlement } from "@/lib/admin/settlement";
 import {
   getInfrastructureStatus,
@@ -61,11 +63,10 @@ export async function requireSuperAdmin(): Promise<AdminAuthResult> {
 }
 
 export function createAdminServiceClient() {
-  const url =
-    process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
+  const { url } = getSupabasePublicConfig();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (serviceKey) {
+  if (hasServiceRoleKey() && serviceKey) {
     return createSupabaseJsClient<any>(url, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });

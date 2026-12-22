@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireAgentOwner } from "@/lib/auth/guards";
+import { getServerDbClient } from "@/lib/supabase/admin";
 import { generateManifestCsv, ManifestCsvItem } from "@/lib/manifest/csv-helper";
+import { maskNik } from "@/lib/security/pdp-crypto";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ scheduleId: string }> }
 ) {
   try {
+    const guard = await requireAgentOwner();
+    if (!guard.ok) return guard.response;
+
     const { scheduleId } = await params;
     if (!scheduleId) {
       return NextResponse.json(
@@ -15,36 +20,13 @@ export async function GET(
       );
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const supabase = await getServerDbClient();
 
-    if (!user) {
-      return NextResponse.json(
-        { error: "Sesi tidak valid. Silakan login kembali." },
-        { status: 401 }
-      );
-    }
-
-    // 1. Ambil data travel agent milik user
-    const { data: agent } = await supabase
-      .from("travel_agents")
-      .select("id, business_name")
-      .eq("owner_id", user.id)
-      .maybeSingle();
-
-    if (!agent) {
-      return NextResponse.json(
-        { error: "Profil mitra agen tidak ditemukan." },
-        { status: 403 }
-      );
-    }
-
-    // 2. Ambil jadwal keberangkatan dan pastikan milik agen terkait
+    // 1. Ambil jadwal keberangkatan dan pastikan milik agen terkait
     const { data: schedule, error: scheduleError } = await (supabase.from("trip_schedules") as any)
-      .select("id, departure_date, return_date, package_id, tour_packages(id, title, slug, agent_id)")
+      .select("id, departure_date, return_date, package_id, deleted_at, tour_packages(id, title, slug, agent_id, deleted_at)")
       .eq("id", scheduleId)
+      .is("deleted_at", null)
       .maybeSingle();
 
     if (scheduleError || !schedule) {
@@ -55,7 +37,7 @@ export async function GET(
     }
 
     const pkg = schedule.tour_packages;
-    if (!pkg || pkg.agent_id !== agent.id) {
+    if (!pkg || pkg.deleted_at || (guard.role !== "superadmin" && pkg.agent_id !== guard.agentId)) {
       return NextResponse.json(
         { error: "Akses ditolak: Anda bukan pemilik jadwal ini." },
         { status: 403 }
@@ -106,7 +88,7 @@ export async function GET(
           orderNumber: orderNum++,
           fullName: p.full_name,
           gender: p.gender,
-          idCardNumber: p.id_card_number,
+          idCardNumber: p.id_card_number ? maskNik(String(p.id_card_number)) : "-",
           phoneNumber: p.phone_number || booking.customer_whatsapp,
           emergencyContact: p.emergency_contact,
           specialNotes: p.special_notes,

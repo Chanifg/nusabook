@@ -20,7 +20,10 @@ export class FonnteWhatsAppProvider implements NotificationProvider {
   private retryDelayMs: number;
 
   constructor(options?: FonnteProviderOptions) {
-    this.token = options?.token || process.env.FONNTE_TOKEN || "demo_fonnte_token";
+    const envToken = process.env.FONNTE_TOKEN?.trim() || "";
+    const fallbackDevToken =
+      process.env.NODE_ENV === "production" ? "" : "demo_fonnte_token";
+    this.token = options?.token || envToken || fallbackDevToken;
     this.fetchFn = options?.fetchFn || fetch;
     this.fallbackProvider = options?.fallbackProvider || new EmailFallbackProvider();
     this.retryDelayMs = options?.retryDelayMs !== undefined ? options?.retryDelayMs : 1000;
@@ -34,6 +37,21 @@ export class FonnteWhatsAppProvider implements NotificationProvider {
   }> {
     let lastError: any = null;
     const maxRetries = 3;
+
+    if (!this.token) {
+      if (this.fallbackProvider && typeof this.fallbackProvider.send === "function") {
+        const fallbackRes = await this.fallbackProvider.send({
+          recipient: params.recipient,
+          message: params.message,
+        });
+        return {
+          ...fallbackRes,
+          provider: fallbackRes.provider || "email",
+          attempts: 0,
+        };
+      }
+      throw new Error("FONNTE_TOKEN belum dikonfigurasi untuk environment production");
+    }
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
