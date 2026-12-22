@@ -8,19 +8,20 @@ import { MaterialIcon } from "@/components/ui/icon";
 interface SidebarProps {
   businessName?: string;
   agentSlug?: string;
+  isVerified?: boolean;
   isOpen?: boolean;
   onClose?: () => void;
 }
 
 export function Sidebar({
-  businessName = "Pesona Merapi Tour & Travel",
-  agentSlug = "pesona-merapi",
+  businessName = "Mitra Tour & Travel",
+  agentSlug = "",
+  isVerified = false,
   isOpen = false,
   onClose,
 }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const supabase = createClient();
 
   const navItems = [
     {
@@ -28,55 +29,36 @@ export function Sidebar({
       href: "/dashboard",
       icon: "space_dashboard",
       exact: true,
-      badge: null,
     },
     {
-      name: "Jadwal & Alokasi Kuota",
-      href: "/dashboard/schedules",
-      icon: "calendar_month",
-      exact: false,
-      badge: null,
-    },
-    {
-      name: "Manifes & Pemesanan",
-      href: "/dashboard/schedules",
-      icon: "badge",
-      exact: false,
-      badge: null,
-    },
-    {
-      name: "Manajemen Paket Wisata",
+      name: "Paket Wisata",
       href: "/dashboard/packages",
       icon: "beach_access",
       exact: false,
-      badge: null,
     },
     {
-      name: "Keuangan & Escrow Vault",
+      name: "Jadwal & Manifes",
+      href: "/dashboard/schedules",
+      icon: "calendar_month",
+      exact: false,
+    },
+    {
+      name: "Keuangan & Escrow",
       href: "/dashboard/escrow",
       icon: "account_balance_wallet",
       exact: false,
-      badge: null,
     },
     {
-      name: "Armada & Tour Leader",
-      href: "#",
-      icon: "directions_car",
-      exact: false,
-      badge: "Segera hadir",
-      disabled: true,
-    },
-    {
-      name: "Pengaturan Akun & Legalitas",
+      name: "Pengaturan Akun",
       href: "/dashboard/profile",
       icon: "settings",
       exact: false,
-      badge: null,
     },
   ];
 
   const handleLogout = async () => {
     try {
+      const supabase = createClient();
       await supabase.auth.signOut();
     } catch (err) {
       console.error("Logout error:", err);
@@ -141,14 +123,25 @@ export function Sidebar({
 
             {/* Operator Verification Chip */}
             <div className="mt-space-sm inline-flex items-center gap-space-xs bg-surface-container-high px-space-sm py-space-xs rounded-lg w-full">
-              <MaterialIcon name="verified" className="text-primary text-base shrink-0" />
+              <MaterialIcon
+                name={isVerified ? "verified" : "schedule"}
+                className={`text-base shrink-0 ${isVerified ? "text-primary" : "text-amber-600"}`}
+              />
               <div className="flex flex-col min-w-0">
                 <span className="font-micro-badge text-micro-badge text-on-surface font-semibold truncate max-w-[190px]">
                   {businessName}
                 </span>
-                <span className="font-caption text-caption text-primary font-medium flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
-                  Terverifikasi Mitra UMKM
+                <span
+                  className={`font-caption text-caption font-medium flex items-center gap-1 ${
+                    isVerified ? "text-primary" : "text-amber-700"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isVerified ? "bg-primary animate-pulse" : "bg-amber-500"
+                    }`}
+                  ></span>
+                  {isVerified ? "Terverifikasi Mitra UMKM" : "Menunggu Verifikasi"}
                 </span>
               </div>
             </div>
@@ -158,25 +151,6 @@ export function Sidebar({
           <nav className="flex flex-col gap-1 px-space-md mt-space-xs">
             {navItems.map((item) => {
               const active = isActive(item.href, item.exact);
-
-              if (item.disabled) {
-                return (
-                  <div
-                    key={item.name}
-                    className="flex items-center justify-between px-space-md py-space-sm rounded-lg text-on-surface-variant/60 cursor-not-allowed select-none"
-                  >
-                    <div className="flex items-center gap-space-sm">
-                      <MaterialIcon name={item.icon} className="text-xl" />
-                      <span className="font-body-regular text-body-regular">{item.name}</span>
-                    </div>
-                    {item.badge && (
-                      <span className="font-micro-badge text-micro-badge px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant/80">
-                        {item.badge}
-                      </span>
-                    )}
-                  </div>
-                );
-              }
 
               return (
                 <Link
@@ -198,28 +172,8 @@ export function Sidebar({
           </nav>
         </div>
 
-        {/* Concurrency Box & Storefront Switcher */}
-        <div className="p-space-md bg-surface-container-lowest mt-space-lg">
-          <div className="bg-surface-container-low p-space-sm rounded-xl mb-space-sm flex flex-col gap-space-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-caption text-caption text-on-surface-variant font-medium">
-                Mesin Konkurensi
-              </span>
-              <span className="inline-flex items-center gap-1 font-micro-badge text-micro-badge text-on-surface font-semibold">
-                <span className="w-2 h-2 rounded-full bg-secondary-container animate-ping"></span> AKTIF
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-on-surface-variant">
-              <span className="font-caption text-caption">Sinkronisasi Realtime</span>
-              <span className="font-micro-badge text-micro-badge text-primary font-bold">0 ms delay</span>
-            </div>
-            <div className="flex items-center gap-1 mt-1 text-on-surface-variant">
-              <MaterialIcon name="lock" className="text-sm text-primary" />
-              <span className="font-caption text-caption text-on-surface font-medium">
-                Pessimistic Quota Locked
-              </span>
-            </div>
-          </div>
+        {/* Storefront Switcher & Logout */}
+        <div className="p-space-md bg-surface-container-lowest border-t border-outline-variant/20 mt-space-lg">
 
           {agentSlug && (
             <Link

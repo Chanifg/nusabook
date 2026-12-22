@@ -5,9 +5,9 @@ import { createAdminServiceClient } from "@/lib/admin/auth";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 export const metadata: Metadata = {
-  title: "Super Admin Portal • Nusabook P2MW",
+  title: "Super Admin Portal • Nusabook",
   description:
-    "Konsol Super Admin Nusabook P2MW Kemdikbudristek • Monitoring Ekosistem SaaS & Marketplace, Verifikasi Mitra, dan Escrow Ledger.",
+    "Konsol Super Admin Nusabook • Monitoring Ekosistem SaaS & Marketplace, Verifikasi Mitra, dan Escrow Ledger.",
 };
 
 export default async function AdminLayout({

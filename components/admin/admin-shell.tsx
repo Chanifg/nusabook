@@ -109,7 +109,7 @@ function AdminShellInner({
               </div>
             </Link>
             <span className="px-2 py-0.5 bg-secondary-container text-on-secondary-container border border-secondary/20 rounded text-[10px] font-bold tracking-wide uppercase">
-              P2MW Ops
+              Admin Ops
             </span>
           </div>
 

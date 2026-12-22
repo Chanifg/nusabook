@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getBackofficeContext } from "@/lib/backoffice/context";
 import { PackagesList, type PackageItem } from "@/components/dashboard/packages-list";
 import type { TourPackage } from "@/types/database.types";
 
@@ -25,27 +25,12 @@ type PackageWithSchedules = Pick<
 };
 
 export default async function PackagesPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: agent } = await supabase
-    .from("travel_agents")
-    .select("id, slug")
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const { supabase, agent } = await getBackofficeContext();
 
   if (!agent) {
-    redirect("/login");
+    redirect("/dashboard/profile");
   }
 
-  // Fetch packages with associated schedules count
   const { data: packagesData } = await supabase
     .from("tour_packages")
     .select(
@@ -67,7 +52,9 @@ export default async function PackagesPage() {
     thumbnail_url: pkg.thumbnail_url,
     is_published: pkg.is_published,
     created_at: pkg.created_at,
-    schedules_count: Array.isArray(pkg.trip_schedules) ? pkg.trip_schedules.length : 0,
+    schedules_count: Array.isArray(pkg.trip_schedules)
+      ? pkg.trip_schedules.length
+      : 0,
   }));
 
   return (
