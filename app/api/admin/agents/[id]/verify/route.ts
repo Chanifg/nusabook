@@ -1,32 +1,42 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminServiceClient, requireSuperAdmin } from "@/lib/admin/auth";
 
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params;
-    const body = await req.json().catch(() => ({}));
-    const verified = body.verified !== undefined ? Boolean(body.verified) : true;
-    const notes = body.notes || "Diverifikasi oleh Super Admin Platform";
-
-    // Cek otorisasi superadmin dari header x-user-role atau session
-    const roleHeader = req.headers.get("x-user-role");
-    if (roleHeader && roleHeader !== "superadmin") {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) {
       return NextResponse.json(
-        { success: false, error: "Akses ditolak: Hanya Super Admin yang berwenang" },
-        { status: 403 }
+        { success: false, error: auth.error },
+        { status: auth.status }
       );
     }
 
-    const supabase = await createClient();
-    const { data, error } = (await supabase
+    const { id } = await params;
+    const body = await req.json().catch(() => ({}));
+    const notes = body.notes || "Diperbarui oleh Super Admin Platform";
+
+    const updatePayload: Record<string, any> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (body.verified !== undefined) {
+      updatePayload.is_verified = Boolean(body.verified);
+    } else if (body.isActive === undefined) {
+      updatePayload.is_verified = true;
+    }
+
+    if (body.isActive !== undefined) {
+      updatePayload.is_active = Boolean(body.isActive);
+    }
+
+    const db = createAdminServiceClient() || (await createClient());
+    const { data, error } = (await db
       .from("travel_agents")
-      .update({
-        is_verified: verified,
-        updated_at: new Date().toISOString(),
-      } as any)
+      .update(updatePayload as any)
       .eq("id", id)
       .select("id, business_name, is_verified, is_active")
       .single()) as any;
@@ -40,13 +50,14 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: `Status verifikasi agen ${data?.business_name || id} berhasil diperbarui`,
+      message: `Status mitra ${data?.business_name || id} berhasil diperbarui`,
       agent: data,
       notes,
+      actorId: auth.userId,
     });
   } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: err.message || "Internal server error" },
+      { success: false, error: err?.message || "Internal server error" },
       { status: 500 }
     );
   }

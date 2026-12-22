@@ -43,9 +43,9 @@ export default async function DashboardPage() {
     .maybeSingle();
 
   const agentId = agent?.id;
-  const businessName = agent?.business_name || "Pesona Merapi Tour & Travel";
-  const agentSlug = agent?.slug || "pesona-merapi";
-  const userName = profile?.full_name || user.email?.split("@")[0] || "Bambang Pamungkas";
+  const businessName = agent?.business_name || "Mitra Tour & Travel";
+  const agentSlug = agent?.slug || "";
+  const userName = profile?.full_name || user.email?.split("@")[0] || "Pemilik Agen";
 
   // 3. Query PAID Bookings for Financial Metrics
   let paidBookingsData: Array<
@@ -115,10 +115,10 @@ export default async function DashboardPage() {
     0
   );
 
-  const displayKursiTerjual = kursiTerjual > 0 ? kursiTerjual : 384;
-  const displayEscrow = pendapatanBersih > 0 ? pendapatanBersih : 148500000;
-  const displaySiapCair = Math.round(displayEscrow * 0.22);
-  const displayReserved = totalReservedSeats > 0 ? totalReservedSeats : 8;
+  const displayKursiTerjual = kursiTerjual;
+  const displayEscrow = pendapatanBersih;
+  const displaySiapCair = 0;
+  const displayReserved = totalReservedSeats;
 
   // Format month and day helper
   const formatDepartureDate = (dateStr?: string) => {
@@ -153,7 +153,7 @@ export default async function DashboardPage() {
           <p className="font-body-regular text-body-regular text-on-surface-variant max-w-3xl leading-relaxed">
             Pemberitahuan Sistem:{" "}
             <span className="font-body-semibold text-body-semibold text-primary">
-              {upcomingSchedules.length > 0 ? `${upcomingSchedules.length} slot keberangkatan aktif` : "3 slot keberangkatan akhir pekan ini terisi 92%"}
+              {upcomingSchedules.length > 0 ? `${upcomingSchedules.length} slot keberangkatan aktif` : "Belum ada jadwal keberangkatan aktif"}
             </span>
             . Mesin{" "}
             <span className="font-body-semibold text-body-semibold text-on-surface">Pessimistic Lock</span>{" "}

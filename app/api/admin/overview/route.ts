@@ -1,0 +1,22 @@
+import { NextResponse } from "next/server";
+import { loadAdminDashboardData, requireSuperAdmin } from "@/lib/admin/auth";
+
+export async function GET() {
+  try {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) {
+      return NextResponse.json(
+        { success: false, error: auth.error },
+        { status: auth.status }
+      );
+    }
+
+    const data = await loadAdminDashboardData();
+    return NextResponse.json({ success: true, data });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || "Gagal memuat data platform." },
+      { status: 500 }
+    );
+  }
+}
