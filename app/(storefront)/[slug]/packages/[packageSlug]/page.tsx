@@ -6,7 +6,6 @@ import {
   shouldAttemptSoftDeleteFilter,
   rememberSoftDeleteUnsupported,
 } from "@/lib/supabase/public";
-import { findCatalogPackage } from "@/lib/catalog-data";
 import { getJakartaTodayDateString } from "@/lib/payment/pricing";
 import {
   PackageDetailView,
@@ -52,77 +51,22 @@ const getPackageDetailBundle = cache(async (slug: string, packageSlug: string) =
     rawPkg = legacyPackageRes.data;
   }
 
-  let agentData = agentRes.data;
-  let packageData = rawPkg
+  const today = getJakartaTodayDateString();
+  const agentData = agentRes.data;
+  const packageData = rawPkg
     ? {
         ...rawPkg,
-        trip_schedules: (rawPkg.trip_schedules || []).filter(
-          (s: any) => !s.deleted_at
-        ),
+        trip_schedules: (rawPkg.trip_schedules || [])
+          .filter(
+            (s: any) =>
+              !s.deleted_at &&
+              String(s.departure_date || "").slice(0, 10) >= today
+          )
+          .sort((a: any, b: any) =>
+            String(a.departure_date).localeCompare(String(b.departure_date))
+          ),
       }
     : null;
-
-  const catalogMatch = findCatalogPackage(slug, packageSlug);
-  const exactCatalogPkg =
-    catalogMatch &&
-    catalogMatch.agent.slug.toLowerCase() === slug.toLowerCase() &&
-    catalogMatch.slug.toLowerCase() === packageSlug.toLowerCase()
-      ? catalogMatch
-      : undefined;
-
-  if (exactCatalogPkg) {
-    const today = getJakartaTodayDateString();
-    const hasFutureOpenDbSchedule =
-      packageData &&
-      Array.isArray(packageData.trip_schedules) &&
-      packageData.trip_schedules.some(
-        (s: any) =>
-          String(s.departure_date || "").slice(0, 10) >= today && s.status === "OPEN"
-      );
-
-    if (!agentData) {
-      agentData = {
-        id: exactCatalogPkg.agent.id,
-        business_name: exactCatalogPkg.agent.business_name,
-        slug: exactCatalogPkg.agent.slug,
-        city: exactCatalogPkg.agent.city,
-        whatsapp_number: exactCatalogPkg.agent.whatsapp_number,
-      };
-    }
-
-    if (!packageData || !hasFutureOpenDbSchedule) {
-      packageData = {
-        id: packageData?.id || exactCatalogPkg.id,
-        title: exactCatalogPkg.title,
-        slug: exactCatalogPkg.slug,
-        category: exactCatalogPkg.category,
-        destination_city: exactCatalogPkg.destination_city,
-        duration_days: exactCatalogPkg.duration_days,
-        duration_nights: exactCatalogPkg.duration_nights,
-        description: exactCatalogPkg.description,
-        meeting_point: exactCatalogPkg.meeting_point,
-        facilities_included: exactCatalogPkg.facilities_included,
-        facilities_excluded: exactCatalogPkg.facilities_excluded,
-        itinerary: exactCatalogPkg.itinerary,
-        thumbnail_url: exactCatalogPkg.thumbnail_url,
-        gallery_urls: exactCatalogPkg.gallery_urls,
-        travel_agents: {
-          business_name: exactCatalogPkg.agent.business_name,
-          slug: exactCatalogPkg.agent.slug,
-        },
-        trip_schedules: exactCatalogPkg.schedules.map((s) => ({
-          id: s.id,
-          departure_date: s.departureDate,
-          return_date: s.returnDate,
-          total_quota: s.totalQuota,
-          reserved_quota: s.reservedQuota,
-          booked_quota: s.bookedQuota,
-          price_per_pax: s.pricePerPax,
-          status: s.status,
-        })),
-      };
-    }
-  }
 
   let reviews: any[] = [];
   let faqs: any[] = [];

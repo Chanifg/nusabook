@@ -138,25 +138,47 @@ test("General 3-Step Flow & Timer Isolation: BookingStepper & CountdownTimer int
   );
 });
 
-test("General Catalog 8 Packages: fetchPublicCatalog returns all 8 verified Indonesian packages with open future quotas", async () => {
+test("General Catalog Pure DB: fetchPublicCatalog and storefront pages read strictly from database without static fallback", async () => {
+  const catalogQuerySrc = read("lib/catalog-query.ts");
+  assert.equal(
+    catalogQuerySrc.includes("CATALOG_PACKAGES"),
+    false,
+    "lib/catalog-query.ts tidak boleh menyisipkan fallback statis CATALOG_PACKAGES"
+  );
+
+  const storefrontSrc = read("app/(storefront)/[slug]/page.tsx");
+  assert.equal(
+    storefrontSrc.includes("findCatalogAgent"),
+    false,
+    "Halaman storefront /[slug] tidak boleh fallback ke findCatalogAgent"
+  );
+
+  const packageDetailSrc = read("app/(storefront)/[slug]/packages/[packageSlug]/page.tsx");
+  assert.equal(
+    packageDetailSrc.includes("findCatalogPackage"),
+    false,
+    "Halaman detail paket tidak boleh fallback ke findCatalogPackage"
+  );
+
+  // Past-date filtering guard across catalog, storefront, and package detail
+  assert.ok(
+    catalogQuerySrc.includes('String(s.departure_date || "").slice(0, 10) >= today'),
+    "lib/catalog-query.ts harus menyaring jadwal yang sudah lewat (< today)"
+  );
+  assert.ok(
+    storefrontSrc.includes('String(sch.departure_date || "").slice(0, 10) >= today'),
+    "Halaman storefront /[slug] harus menyembunyikan trip yang jadwalnya sudah lewat"
+  );
+  assert.ok(
+    packageDetailSrc.includes('String(s.departure_date || "").slice(0, 10) >= today'),
+    "Halaman detail paket harus menyaring jadwal yang sudah lewat"
+  );
+
   const { fetchPublicCatalog } = await import("../lib/catalog-query.ts");
   const res = await fetchPublicCatalog();
   assert.ok(Array.isArray(res.catalog), "catalog harus berupa array");
-  assert.ok(res.catalog.length >= 8, `Harus tersedia minimal 8 paket wisata, ditemukan ${res.catalog.length}`);
-
-  const slugs = new Set(res.catalog.map((p) => p.slug));
-  for (const expectedSlug of [
-    "sunrise-lava-tour-merapi",
-    "borobudur-punthuk-setumbu",
-    "bromo-sunrise-savana",
-    "labuan-bajo-komodo-phinisi",
-    "kawah-ijen-blue-fire",
-    "karimunjawa-bahari-snorkeling",
-    "dieng-golden-sunrise-highlands",
-    "derawan-maratua-island-hopping",
-  ]) {
-    assert.equal(slugs.has(expectedSlug), true, `Paket ${expectedSlug} harus tersedia di katalog`);
-  }
-  assert.ok(res.scheduleDetails && Object.keys(res.scheduleDetails).length >= 8, "scheduleDetails harus terisi");
+  assert.equal(typeof res.packages, "object", "packages harus berupa object");
+  assert.equal(typeof res.schedules, "object", "schedules harus berupa object");
+  assert.equal(typeof res.scheduleDetails, "object", "scheduleDetails harus berupa object");
 });
 

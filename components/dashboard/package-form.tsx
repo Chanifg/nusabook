@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -31,6 +31,7 @@ export function PackageForm({
 }: PackageFormProps) {
   const router = useRouter();
   const supabase = createClient();
+  const bannerFileInputRef = useRef<HTMLInputElement>(null);
 
   // Basic Information
   const [title, setTitle] = useState(initialData?.title || "");
@@ -47,10 +48,62 @@ export function PackageForm({
     initialData?.meeting_point || ""
   );
   const [description, setDescription] = useState(initialData?.description || "");
-  const [thumbnailUrl, setThumbnailUrl] = useState(
-    initialData?.thumbnail_url || "/images/trips/bromo-sunrise.jpg"
-  );
+  const [thumbnailUrl, setThumbnailUrl] = useState(initialData?.thumbnail_url || "");
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [bannerUploadError, setBannerUploadError] = useState<string | null>(null);
+  const [isDraggingBanner, setIsDraggingBanner] = useState(false);
   const [activeStep, setActiveStep] = useState(1);
+
+  const uploadBannerFile = async (file: File) => {
+    setBannerUploadError(null);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setBannerUploadError("Format foto harus JPG, PNG, atau WEBP.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setBannerUploadError("Ukuran foto banner maksimal 2 MB.");
+      return;
+    }
+
+    setIsUploadingBanner(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/dashboard/packages/upload-banner", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal mengunggah foto banner.");
+      }
+
+      setThumbnailUrl(json.url);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Gagal mengunggah foto banner.";
+      setBannerUploadError(msg);
+    } finally {
+      setIsUploadingBanner(false);
+    }
+  };
+
+  const handleBannerInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      void uploadBannerFile(file);
+    }
+    e.target.value = "";
+  };
+
+  const handleBannerDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingBanner(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      void uploadBannerFile(file);
+    }
+  };
 
   // Inclusions & Exclusions
   const [inclusions, setInclusions] = useState<string[]>(
@@ -533,18 +586,106 @@ export function PackageForm({
               </div>
             </div>
 
-            {/* URL Thumbnail Foto */}
-            <div className="flex flex-col gap-1.5">
-              <label className="font-body-semibold text-body-semibold text-on-surface">
-                URL Banner / Foto Cover
-              </label>
+            {/* Upload Foto Banner / Cover */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <label className="font-body-semibold text-body-semibold text-on-surface">
+                  Foto Banner / Cover Paket
+                </label>
+                {thumbnailUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThumbnailUrl("");
+                      setBannerUploadError(null);
+                    }}
+                    className="text-xs font-semibold text-error hover:underline cursor-pointer"
+                  >
+                    Hapus Foto
+                  </button>
+                )}
+              </div>
+
               <input
-                type="text"
-                value={thumbnailUrl}
-                onChange={(e) => setThumbnailUrl(e.target.value)}
-                placeholder="https://..."
-                className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-low text-on-surface font-body-regular border border-outline-variant/30 text-sm outline-none focus:ring-1 focus:ring-primary"
+                ref={bannerFileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleBannerInputChange}
+                className="hidden"
               />
+
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingBanner(true);
+                }}
+                onDragLeave={() => setIsDraggingBanner(false)}
+                onDrop={handleBannerDrop}
+                className={`rounded-xl border-2 border-dashed p-4 transition-colors ${
+                  isDraggingBanner
+                    ? "border-primary bg-primary-fixed/20"
+                    : "border-outline-variant/40 bg-surface-container-low"
+                }`}
+              >
+                {thumbnailUrl ? (
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                    <div className="w-full sm:w-44 h-28 rounded-lg overflow-hidden bg-surface-container border border-outline-variant/20 shrink-0">
+                      <img
+                        src={thumbnailUrl}
+                        alt="Pratinjau banner paket"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1">
+                        <MaterialIcon name="check_circle" className="text-sm" />
+                        Foto banner siap digunakan
+                      </span>
+                      <p className="text-xs text-on-surface-variant">
+                        Tarik &amp; lepas foto baru ke area ini atau klik tombol di bawah untuk mengganti.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isUploadingBanner}
+                        onClick={() => bannerFileInputRef.current?.click()}
+                        className="self-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40 hover:bg-surface-container-high text-xs font-semibold text-on-surface cursor-pointer disabled:opacity-60"
+                      >
+                        <MaterialIcon name="upload" className="text-sm text-primary" />
+                        <span>{isUploadingBanner ? "Mengunggah..." : "Ganti Foto Banner"}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-6 text-center gap-2">
+                    <div className="w-11 h-11 rounded-full bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center text-primary">
+                      <MaterialIcon name="add_photo_alternate" className="text-2xl" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-semibold text-on-surface">
+                        {isUploadingBanner
+                          ? "Mengunggah foto banner..."
+                          : "Unggah foto banner paket wisata"}
+                      </p>
+                      <p className="text-xs text-on-surface-variant">
+                        Tarik &amp; lepas file di sini, atau klik tombol untuk memilih (JPG, PNG, WEBP maks 2 MB).
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isUploadingBanner}
+                      onClick={() => bannerFileInputRef.current?.click()}
+                      className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <MaterialIcon name="upload" className="text-sm" />
+                      <span>{isUploadingBanner ? "Mengunggah..." : "Pilih Foto Banner"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {bannerUploadError && (
+                <p className="text-xs font-medium text-error">{bannerUploadError}</p>
+              )}
             </div>
 
             {/* Deskripsi */}

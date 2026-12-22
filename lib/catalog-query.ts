@@ -6,7 +6,6 @@ import {
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
 import { getJakartaTodayDateString } from "@/lib/payment/pricing";
 import { formatLocalDateKey } from "@/lib/date-utils";
-import { CATALOG_PACKAGES } from "@/lib/catalog-data";
 
 export { formatLocalDateKey };
 
@@ -164,10 +163,18 @@ export async function fetchPublicCatalog(): Promise<{
 
   for (const pkg of rows || []) {
     const activeSchedules = (pkg.trip_schedules || [])
-      .filter((s: any) => !s.deleted_at)
+      .filter(
+        (s: any) =>
+          !s.deleted_at &&
+          String(s.departure_date || "").slice(0, 10) >= today
+      )
       .sort((a: any, b: any) =>
         String(a.departure_date).localeCompare(String(b.departure_date))
       );
+
+    if (activeSchedules.length === 0) {
+      continue;
+    }
 
     const openUpcomingDates: string[] = [];
 
@@ -213,9 +220,7 @@ export async function fetchPublicCatalog(): Promise<{
     }
 
     const nextOpen =
-      activeSchedules.find(
-        (s: any) => s.status === "OPEN" && String(s.departure_date) >= today
-      ) || activeSchedules[0];
+      activeSchedules.find((s: any) => s.status === "OPEN") || activeSchedules[0];
 
     if (nextOpen) {
       const total = Number(nextOpen.total_quota || 0);
@@ -312,146 +317,6 @@ export async function fetchPublicCatalog(): Promise<{
         ...summary,
       });
     }
-  }
-
-  // Smart Merge: ensure all 8 verified curated Indonesian packages appear with active future schedules
-  // whenever the database has not been seeded yet or only holds stale past schedules.
-  for (const cPkg of CATALOG_PACKAGES) {
-    const existing = packagesMap.get(cPkg.slug);
-    const hasLiveFutureSchedule =
-      existing && !existing.isSoldOut && existing.departureDateRaw >= today;
-
-    if (hasLiveFutureSchedule) {
-      continue;
-    }
-
-    const openDates: string[] = [];
-    for (const sch of cPkg.schedules) {
-      const total = Number(sch.totalQuota || 0);
-      const reserved = Number(sch.reservedQuota || 0);
-      const booked = Number(sch.bookedQuota || 0);
-      const available = Math.max(0, total - reserved - booked);
-      const isSoldOut = available <= 0 || sch.status !== "OPEN";
-      const dateStr = String(sch.departureDate || "").slice(0, 10);
-
-      if (!isSoldOut && dateStr >= today) {
-        openDates.push(dateStr);
-      }
-
-      scheduleQuotas[sch.id] = {
-        totalQuota: total,
-        availableSeats: available,
-        bookedQuota: booked,
-        reservedQuota: reserved,
-        isSoldOut,
-        statusBadge: isSoldOut
-          ? "Penuh (Sold Out)"
-          : available <= 3
-            ? `Sisa ${available} Kursi!`
-            : `Tersedia ${available} Kursi`,
-      };
-
-      scheduleDetails[sch.id] = {
-        scheduleId: sch.id,
-        packageSlug: cPkg.slug,
-        agentSlug: cPkg.agent.slug,
-        agentBusinessName: cPkg.agent.business_name,
-        tripTitle: cPkg.title,
-        thumbnailUrl: cPkg.thumbnail_url,
-        meetingPoint: cPkg.meeting_point,
-        departureDate: dateStr,
-        pricePerPax: Number(sch.pricePerPax || cPkg.pricePerPax),
-        totalQuota: total,
-        availableSeats: available,
-        isSoldOut,
-      };
-    }
-
-    const primarySch =
-      cPkg.schedules.find(
-        (s) => s.status === "OPEN" && String(s.departureDate) >= today
-      ) || cPkg.schedules[0];
-
-    if (!primarySch) continue;
-
-    const total = Number(primarySch.totalQuota || 0);
-    const reserved = Number(primarySch.reservedQuota || 0);
-    const booked = Number(primarySch.bookedQuota || 0);
-    const available = Math.max(0, total - reserved - booked);
-    const isSoldOut = available <= 0 || primarySch.status !== "OPEN";
-    const occupancy = Math.min(
-      100,
-      Math.round(((total - available) / Math.max(1, total)) * 100)
-    );
-    const primaryDateRaw = String(primarySch.departureDate || "").slice(0, 10);
-    const highlights = pickFacilityHighlights(
-      cPkg.facilities_included || [],
-      cPkg.category
-    );
-
-    const summary = {
-      totalQuota: total,
-      availableQuota: available,
-      bookedQuota: booked,
-      reservedQuota: reserved,
-      isSoldOut,
-      quotaLabel: isSoldOut
-        ? "Kuota Penuh"
-        : available <= 3
-          ? `Sisa ${available} Kursi!`
-          : `Tersisa ${available} Kursi Tersedia`,
-      quotaStatus: (isSoldOut ? "warning" : available <= 3 ? "urgent" : "safe") as
-        | "urgent"
-        | "safe"
-        | "warning",
-      occupancyPercent: occupancy,
-    };
-
-    packageQuotas[cPkg.slug] = summary;
-
-    packagesMap.set(cPkg.slug, {
-      id: cPkg.id,
-      slug: cPkg.slug,
-      title: cPkg.title,
-      category: cPkg.category,
-      categoryLabel: cPkg.categoryLabel,
-      durationDays: cPkg.duration_days,
-      durationNights: cPkg.duration_nights,
-      durationLabel: cPkg.durationLabel,
-      destinationCity: cPkg.destination_city,
-      locationDetails: cPkg.meeting_point || cPkg.destination_city,
-      thumbnailUrl: cPkg.thumbnail_url,
-      galleryUrls: cPkg.gallery_urls || [cPkg.thumbnail_url],
-      thumbnailAlt: cPkg.title,
-      rating: cPkg.rating,
-      reviewCount: cPkg.reviewCount,
-      agentName: cPkg.agent.business_name,
-      agentSlug: cPkg.agent.slug,
-      isVerified: cPkg.agent.is_verified,
-      scheduleId: primarySch.id,
-      departureDateRaw: primaryDateRaw,
-      scheduleDates:
-        openDates.length > 0
-          ? Array.from(new Set(openDates))
-          : primaryDateRaw
-            ? [primaryDateRaw]
-            : [],
-      facilitiesIncluded: cPkg.facilities_included || [],
-      nextDepartureDate: new Date(primarySch.departureDate).toLocaleDateString(
-        "id-ID",
-        {
-          weekday: "short",
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }
-      ),
-      originalPrice: cPkg.originalPrice,
-      pricePerPax: Number(primarySch.pricePerPax || cPkg.pricePerPax),
-      vehicleType: cPkg.vehicleType || highlights.vehicleType,
-      facility: highlights.facility,
-      ...summary,
-    });
   }
 
   return {

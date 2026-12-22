@@ -48,3 +48,26 @@ test("Mitra Profile Form: 4 functional tabs, dynamic verification, media upload,
   assert.ok(src.includes("supabase.auth.updateUser"), "Must support password change via Supabase Auth");
   assert.ok(src.includes("navigator.clipboard.writeText"), "Must support copying storefront link");
 });
+
+test("Mitra Package Banner Upload: uses file upload endpoint instead of raw URL input", () => {
+  const routePath = "app/api/dashboard/packages/upload-banner/route.ts";
+  assert.equal(exists(routePath), true, "POST /api/dashboard/packages/upload-banner must exist");
+  const routeSrc = read(routePath);
+  assert.ok(routeSrc.includes("auth.getUser"), "Banner upload route must verify authenticated user");
+  assert.ok(routeSrc.includes("ALLOWED_MIME_TYPES"), "Banner upload route must validate MIME types");
+  assert.ok(routeSrc.includes('"agent-assets"'), "Banner upload route must upload to agent-assets bucket");
+
+  const pkgFormSrc = read("components/dashboard/package-form.tsx");
+  assert.ok(
+    pkgFormSrc.includes("/api/dashboard/packages/upload-banner"),
+    "PackageForm must upload banner via /api/dashboard/packages/upload-banner"
+  );
+  assert.ok(
+    pkgFormSrc.includes('type="file"'),
+    "PackageForm must provide a file upload input for package banner"
+  );
+  assert.ok(
+    !pkgFormSrc.includes('placeholder="https://..."'),
+    "PackageForm must not ask mitra to paste a raw banner URL"
+  );
+});

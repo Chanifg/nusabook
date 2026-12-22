@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createPublicReadClient } from "@/lib/supabase/public";
-import { findCatalogAgent } from "@/lib/catalog-data";
 import { getJakartaTodayDateString } from "@/lib/payment/pricing";
 import { formatRupiah } from "@/lib/utils";
 import { MaterialIcon } from "@/components/ui/icon";
@@ -42,68 +41,28 @@ const getStorefrontBundle = cache(async (slug: string) => {
     pkgRows = (legacyPkgRes.data as any[]) || [];
   }
 
-  let agentData = agentRes.data as any;
+  const today = getJakartaTodayDateString();
+  const agentData = agentRes.data as any;
   const packagesMap = new Map<string, any>();
   for (const pkg of pkgRows || []) {
+    const upcomingSchedules = (pkg.trip_schedules || [])
+      .filter(
+        (sch: any) =>
+          !sch.deleted_at &&
+          String(sch.departure_date || "").slice(0, 10) >= today
+      )
+      .sort((a: any, b: any) =>
+        String(a.departure_date).localeCompare(String(b.departure_date))
+      );
+
+    if (upcomingSchedules.length === 0) {
+      continue;
+    }
+
     packagesMap.set(pkg.slug, {
       ...pkg,
-      trip_schedules: (pkg.trip_schedules || []).filter((sch: any) => !sch.deleted_at),
+      trip_schedules: upcomingSchedules,
     });
-  }
-
-  const catalogAgent = findCatalogAgent(slug);
-  if (catalogAgent && catalogAgent.slug.toLowerCase() === slug.toLowerCase()) {
-    if (!agentData) {
-      agentData = {
-        id: catalogAgent.id,
-        business_name: catalogAgent.business_name,
-        slug: catalogAgent.slug,
-        city: catalogAgent.city,
-        office_address: catalogAgent.office_address,
-        whatsapp_number: catalogAgent.whatsapp_number,
-        description: catalogAgent.description,
-        is_verified: catalogAgent.is_verified,
-        is_active: true,
-        banner_url: catalogAgent.packages[0]?.thumbnail_url || "/images/trips/borobudur-merapi.jpg",
-      };
-    }
-
-    const today = getJakartaTodayDateString();
-    for (const cPkg of catalogAgent.packages) {
-      const existing = packagesMap.get(cPkg.slug);
-      const hasFutureDbSchedule =
-        existing &&
-        Array.isArray(existing.trip_schedules) &&
-        existing.trip_schedules.some(
-          (s: any) => String(s.departure_date || "").slice(0, 10) >= today && s.status === "OPEN"
-        );
-
-      if (!hasFutureDbSchedule) {
-        packagesMap.set(cPkg.slug, {
-          id: cPkg.id,
-          title: cPkg.title,
-          slug: cPkg.slug,
-          category: cPkg.category,
-          duration_days: cPkg.duration_days,
-          duration_nights: cPkg.duration_nights,
-          destination_city: cPkg.destination_city,
-          meeting_point: cPkg.meeting_point,
-          description: cPkg.description,
-          thumbnail_url: cPkg.thumbnail_url,
-          gallery_urls: cPkg.gallery_urls,
-          trip_schedules: cPkg.schedules.map((s) => ({
-            id: s.id,
-            departure_date: s.departureDate,
-            return_date: s.returnDate,
-            total_quota: s.totalQuota,
-            reserved_quota: s.reservedQuota,
-            booked_quota: s.bookedQuota,
-            price_per_pax: s.pricePerPax,
-            status: s.status,
-          })),
-        });
-      }
-    }
   }
 
   return { agentData, packages: Array.from(packagesMap.values()) };
