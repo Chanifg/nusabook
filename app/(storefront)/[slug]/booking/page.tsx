@@ -399,7 +399,7 @@ export default function BookingPage() {
             customerWhatsapp,
             pax,
             passengers,
-            pickupLocation: pickupLocation === "hotel" ? `Hotel: ${hotelDetails}` : pickupLocation,
+            pickupLocation: meetingPoint.trim() || undefined,
             paymentMethod,
             idempotencyKey,
           }),
@@ -864,124 +864,31 @@ export default function BookingPage() {
                   </div>
                 </div>
 
-                {/* Section C: Titik Penjemputan Fleksibel & Logistik Area Malang */}
-                <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm">
-                  <div className="flex items-center gap-space-xs mb-space-sm">
-                    <MaterialIcon name="pin_drop" className="text-primary text-[20px]" />
-                    <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold">
-                      Titik Penjemputan Fleksibel (Malang Area)
-                    </h2>
+                {/* Section C: Titik Kumpul (hanya tampil jika diatur oleh mitra pada paket) */}
+                {meetingPoint.trim() && (
+                  <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm">
+                    <div className="flex items-center gap-space-xs mb-space-xs">
+                      <MaterialIcon name="pin_drop" className="text-primary text-[20px]" />
+                      <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold">
+                        Titik Kumpul Keberangkatan
+                      </h2>
+                    </div>
+                    <p className="font-caption text-caption text-on-surface-variant mb-space-sm">
+                      Lokasi berkumpul resmi sesuai ketentuan mitra penyelenggara.
+                    </p>
+                    <div className="p-space-md rounded-xl bg-surface-container-low border border-primary/30 flex items-start gap-space-sm">
+                      <MaterialIcon name="location_on" className="text-primary text-xl shrink-0 mt-0.5" />
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-body-semibold text-body-semibold text-on-surface font-bold">
+                          {meetingPoint}
+                        </span>
+                        <span className="font-caption text-caption text-on-surface-variant">
+                          Detail koordinasi keberangkatan akan dikirim bersama E-Tiket setelah pembayaran terverifikasi.
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <p className="font-caption text-caption text-outline mb-space-md">
-                    Penjemputan akan disesuaikan dengan jadwal Anda.
-                  </p>
-                  <div className="space-y-space-sm">
-                    {/* Option 1: Stasiun Malang */}
-                    <label
-                      onClick={() => setPickupLocation("stasiun")}
-                      className={`relative flex items-start gap-space-md p-space-md rounded-xl cursor-pointer transition-all border ${
-                        pickupLocation === "stasiun"
-                          ? "bg-surface-container-low border-primary"
-                          : "bg-surface-container hover:bg-surface-container-low border-transparent"
-                      }`}
-                    >
-                      <input
-                        checked={pickupLocation === "stasiun"}
-                        onChange={() => setPickupLocation("stasiun")}
-                        className="mt-1 w-4 h-4 text-primary accent-primary cursor-pointer"
-                        name="pickup-location"
-                        type="radio"
-                        value="stasiun"
-                      />
-                      <div className="flex flex-col gap-1 w-full">
-                        <div className="flex flex-wrap items-center justify-between gap-space-xs">
-                          <span className="font-body-semibold text-body-semibold text-on-surface font-bold">
-                            Stasiun Kereta Api Malang Kota Baru (Pintu Timur)
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-primary font-caption text-caption font-semibold font-bold">
-                            Jemput: 00:15 WIB
-                          </span>
-                        </div>
-                        <p className="font-caption text-caption text-on-surface-variant">
-                          Titik kumpul di depan Indomaret, pintu timur stasiun.
-                        </p>
-                      </div>
-                    </label>
-
-                    {/* Option 2: Hotel Area Malang */}
-                    <label
-                      onClick={() => setPickupLocation("hotel")}
-                      className={`relative flex items-start gap-space-md p-space-md rounded-xl cursor-pointer transition-all border ${
-                        pickupLocation === "hotel"
-                          ? "bg-surface-container-low border-primary"
-                          : "bg-surface-container hover:bg-surface-container-low border-transparent"
-                      }`}
-                    >
-                      <input
-                        checked={pickupLocation === "hotel"}
-                        onChange={() => setPickupLocation("hotel")}
-                        className="mt-1 w-4 h-4 text-primary accent-primary cursor-pointer"
-                        name="pickup-location"
-                        type="radio"
-                        value="hotel"
-                      />
-                      <div className="flex flex-col gap-space-xs w-full">
-                        <div className="flex flex-wrap items-center justify-between gap-space-xs">
-                          <span className="font-body-semibold text-body-semibold text-on-surface font-bold">
-                            Hotel / Penginapan Pribadi (Area Kota Malang)
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-caption text-caption font-bold">
-                            Radius Bebas 5 KM
-                          </span>
-                        </div>
-                        <p className="font-caption text-caption text-outline">
-                          Driver akan menjemput di lobi hotel Anda.
-                        </p>
-                        {pickupLocation === "hotel" && (
-                          <input
-                            className="mt-1 w-full px-space-md py-space-sm rounded-lg bg-surface font-body-regular text-body-regular text-on-surface focus:outline-none border border-surface-container-high"
-                            placeholder="Masukkan Nama Hotel & Nomor Kamar (Contoh: Whiz Prime Hotel Jl. Basuki Rahmat)"
-                            type="text"
-                            value={hotelDetails}
-                            onChange={(e) => setHotelDetails(e.target.value)}
-                          />
-                        )}
-                      </div>
-                    </label>
-
-                    {/* Option 3: Terminal Arjosari */}
-                    <label
-                      onClick={() => setPickupLocation("terminal")}
-                      className={`relative flex items-start gap-space-md p-space-md rounded-xl cursor-pointer transition-all border ${
-                        pickupLocation === "terminal"
-                          ? "bg-surface-container-low border-primary"
-                          : "bg-surface-container hover:bg-surface-container-low border-transparent"
-                      }`}
-                    >
-                      <input
-                        checked={pickupLocation === "terminal"}
-                        onChange={() => setPickupLocation("terminal")}
-                        className="mt-1 w-4 h-4 text-primary accent-primary cursor-pointer"
-                        name="pickup-location"
-                        type="radio"
-                        value="terminal"
-                      />
-                      <div className="flex flex-col gap-1 w-full">
-                        <div className="flex flex-wrap items-center justify-between gap-space-xs">
-                          <span className="font-body-semibold text-body-semibold text-on-surface font-bold">
-                            Terminal Arjosari Malang (Lobi Kedatangan Bus AKAP)
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-caption text-caption font-bold">
-                            Jemput: 00:30 WIB
-                          </span>
-                        </div>
-                        <p className="font-caption text-caption text-outline">
-                          Kumpul di ruang tunggu utama, samping Pos Polisi.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                </div>
+                )}
 
                 {/* Section D: Metode Pembayaran Terintegrasi Escrow */}
                 <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm">
@@ -1153,37 +1060,23 @@ export default function BookingPage() {
                       </span>
                       <span className="font-body-semibold text-primary font-bold">{pax} Pax (Terkunci)</span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-outline flex items-center gap-1">
-                        <MaterialIcon name="location_on" className="text-[16px]" /> Titik Jemput
-                      </span>
-                      <span className="font-body-semibold text-on-surface truncate ml-2 font-bold">
-                        {pickupLocation === "stasiun"
-                          ? (meetingPoint || "Stasiun / Titik Kumpul Agen")
-                          : pickupLocation === "hotel"
-                          ? "Hotel (Area Kota)"
-                          : "Terminal / Pool Agen"}
-                      </span>
-                    </div>
+                    {meetingPoint.trim() && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-outline flex items-center gap-1">
+                          <MaterialIcon name="location_on" className="text-[16px]" /> Titik Kumpul
+                        </span>
+                        <span className="font-body-semibold text-on-surface truncate ml-2 font-bold">
+                          {meetingPoint}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Transparent Price Breakdown */}
                   <div className="pt-space-sm mb-space-md space-y-space-xs">
                     <div className="flex items-center justify-between font-body-regular text-body-regular text-on-surface-variant">
-                      <span>Tiket Paket Open Trip ({pax} Pax)</span>
+                      <span>Tiket Paket Wisata ({pax} Pax)</span>
                       <span className="font-body-semibold text-on-surface font-bold">{formatRupiah(subtotal)}</span>
-                    </div>
-                    <div className="flex items-center justify-between font-caption text-caption text-on-surface-variant">
-                      <span className="flex items-center gap-1">
-                        <MaterialIcon name="check" className="text-[14px] text-[#059669]" /> SIMAKSI TNBTS ({pax} Pax)
-                      </span>
-                      <span className="text-[#059669] font-semibold font-bold">Termasuk</span>
-                    </div>
-                    <div className="flex items-center justify-between font-caption text-caption text-on-surface-variant">
-                      <span className="flex items-center gap-1">
-                        <MaterialIcon name="check" className="text-[14px] text-[#059669]" /> Asuransi Jasa Raharja
-                      </span>
-                      <span className="text-[#059669] font-semibold font-bold">Termasuk</span>
                     </div>
                     <div className="flex items-center justify-between font-caption text-caption text-on-surface-variant">
                       <span className="flex items-center gap-1">
