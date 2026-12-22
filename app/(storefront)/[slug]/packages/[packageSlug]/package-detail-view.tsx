@@ -159,9 +159,40 @@ export function PackageDetailView({
 
   const [paxCount, setPaxCount] = useState<number>(2);
   const [reviewFilter, setReviewFilter] = useState<"all" | "photo" | "star5">("all");
+  const [reviewsList, setReviewsList] = useState<
+    Array<{
+      id: string;
+      customerName: string;
+      rating: number;
+      tags: string[];
+      comment: string;
+      createdAt: string;
+    }>
+  >([]);
   const [isSaved, setIsSaved] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReviews() {
+      try {
+        const res = await fetch(`/api/reviews?packageSlug=${encodeURIComponent(packageSlug)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (active && Array.isArray(data.reviews)) {
+            setReviewsList(data.reviews);
+          }
+        }
+      } catch {
+        // silent fallback
+      }
+    }
+    loadReviews();
+    return () => {
+      active = false;
+    };
+  }, [packageSlug]);
 
   const selectedSchedule =
     scheduleList.find((s) => s.id === selectedScheduleId) || scheduleList[0] || null;
@@ -749,6 +780,88 @@ export function PackageDetailView({
                     </div>
                   )}
                 </div>
+
+                {/* Verified Customer Reviews Section (REQ-FUNC-MKT-03) */}
+                {reviewsList.length > 0 && (
+                  <div className="bg-surface-container-lowest p-space-lg rounded-2xl border border-surface-container-low shadow-sm space-y-4">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <h2 className="font-headline-sm text-headline-sm font-bold text-on-surface flex items-center gap-2">
+                        <MaterialIcon name="reviews" className="text-amber-500 text-xl" />
+                        <span>Ulasan Wisatawan Terverifikasi</span>
+                      </h2>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setReviewFilter("all")}
+                          className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                            reviewFilter === "all"
+                              ? "bg-primary text-on-primary"
+                              : "bg-surface-container text-on-surface-variant"
+                          }`}
+                        >
+                          Semua ({reviewsList.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReviewFilter("star5")}
+                          className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                            reviewFilter === "star5"
+                              ? "bg-primary text-on-primary"
+                              : "bg-surface-container text-on-surface-variant"
+                          }`}
+                        >
+                          5 Bintang
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      {reviewsList
+                        .filter((r) => (reviewFilter === "star5" ? r.rating === 5 : true))
+                        .slice(0, 4)
+                        .map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/25 space-y-2"
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold">
+                                  {rev.customerName.charAt(0).toUpperCase()}
+                                </div>
+                                <span className="text-xs font-bold text-on-surface">
+                                  {rev.customerName}
+                                </span>
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
+                                  Peserta Terverifikasi
+                                </span>
+                              </div>
+                              <div className="flex items-center text-amber-500 text-xs font-bold">
+                                {"★".repeat(rev.rating)}
+                              </div>
+                            </div>
+                            {rev.comment && (
+                              <p className="text-xs text-on-surface-variant leading-relaxed">
+                                {rev.comment}
+                              </p>
+                            )}
+                            {rev.tags && rev.tags.length > 0 && (
+                              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                                {rev.tags.map((tag, tIdx) => (
+                                  <span
+                                    key={tIdx}
+                                    className="px-2 py-0.5 rounded-md bg-surface-container text-[10px] font-semibold text-primary"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Escrow Guarantee Highlight */}
                 <div className="bg-surface-container-low rounded-2xl p-space-md flex items-center gap-4 border border-outline-variant/30">

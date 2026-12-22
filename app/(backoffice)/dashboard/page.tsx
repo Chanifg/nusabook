@@ -45,7 +45,7 @@ export default async function DashboardPage() {
   const agentId = agent?.id;
   const businessName = agent?.business_name || "Mitra Tour & Travel";
   const agentSlug = agent?.slug || "";
-  const userName = profile?.full_name || user.email?.split("@")[0] || "Pengelola Agen";
+  const userName = profile?.full_name || user.email?.split("@")[0] || "Pemilik Agen";
 
   // 3. Query PAID Bookings for Financial Metrics
   let paidBookingsData: Array<
@@ -165,7 +165,7 @@ export default async function DashboardPage() {
           <p className="font-body-regular text-body-regular text-on-surface-variant max-w-3xl leading-relaxed">
             Pemberitahuan Sistem:{" "}
             <span className="font-body-semibold text-body-semibold text-primary">
-              {upcomingSchedules.length > 0 ? `${upcomingSchedules.length} slot keberangkatan aktif` : "belum ada jadwal keberangkatan mendatang"}
+              {upcomingSchedules.length > 0 ? `${upcomingSchedules.length} slot keberangkatan aktif` : "Belum ada jadwal keberangkatan aktif"}
             </span>
             . Mesin{" "}
             <span className="font-body-semibold text-body-semibold text-on-surface">Pessimistic Lock</span>{" "}

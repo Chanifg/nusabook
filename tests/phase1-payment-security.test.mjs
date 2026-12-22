@@ -253,7 +253,7 @@ test("Phase 1 Route & Migration Audits: seluruh celah blocker telah dihapus", ()
   assert.ok(excelManifest.includes("maskNik"));
 
   const loginPage = fs.readFileSync("app/(auth)/login/page.tsx", "utf8");
-  assert.ok(loginPage.includes('process.env.NODE_ENV !== "production"'));
+  assert.equal(loginPage.includes("DEFAULT_DEMO_CUSTOMER"), false);
 
   const accountPage = fs.readFileSync("app/account/page.tsx", "utf8");
   assert.equal(accountPage.includes("DEFAULT_DEMO_CUSTOMER"), false);

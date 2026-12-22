@@ -64,9 +64,9 @@ test("Phase 3 Kelengkapan Admin Flagging, Checkout Checkbox, Batas QRIS & Bantua
   assert.ok(resolveRoute.includes("requireSuperAdmin"), "API resolve harus dijaga requireSuperAdmin");
   assert.ok(resolveRoute.includes("CONFIRM_MANUAL") && resolveRoute.includes("REFUND"));
 
-  const adminPage = fs.readFileSync("app/(admin)/admin/page.tsx", "utf8");
-  assert.ok(adminPage.includes("PAID_AFTER_EXPIRED"), "Panel admin harus menampilkan antrean PAID_AFTER_EXPIRED");
-  assert.ok(adminPage.includes("handleResolveFlagged"), "Panel admin harus memiliki aksi resolusi refund/konfirmasi");
+  const adminConsole = fs.readFileSync("components/admin/admin-console-client.tsx", "utf8");
+  assert.ok(adminConsole.includes("PAID_AFTER_EXPIRED"), "Panel admin harus menampilkan antrean PAID_AFTER_EXPIRED");
+  assert.ok(adminConsole.includes("handleResolveFlagged"), "Panel admin harus memiliki aksi resolusi refund/konfirmasi");
 
   const bookingPage = fs.readFileSync("app/(storefront)/[slug]/booking/page.tsx", "utf8");
   assert.ok(bookingPage.includes("agreedToTerms"), "Checkout harus memiliki checkbox persetujuan S&K");

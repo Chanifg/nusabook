@@ -47,13 +47,18 @@ test("Fase 2 Backoffice Real DB: manifest, escrow, dashboard KPI, and manual mod
   assert.match(manualModal, /scheduleId/);
 });
 
-test("Fase 2 Super Admin Panel: connected to bookings, cancel, payouts, and payment_logs APIs", () => {
+test("Fase 2 Super Admin Panel: connected to live admin dashboard data, bookings, payouts, and payment_logs APIs", () => {
   const adminPage = fs.readFileSync("app/(admin)/admin/page.tsx", "utf8");
-  assert.match(adminPage, /id="kyc"/);
-  assert.match(adminPage, /id="transactions"/);
-  assert.match(adminPage, /id="payout"/);
-  assert.match(adminPage, /id="audit"/);
-  assert.match(adminPage, /\/api\/admin\/bookings/);
-  assert.match(adminPage, /\/api\/admin\/payouts/);
-  assert.match(adminPage, /\/api\/admin\/payment-logs/);
+  const adminConsole = fs.readFileSync("components/admin/admin-console-client.tsx", "utf8");
+  const adminAuth = fs.readFileSync("lib/admin/auth.ts", "utf8");
+  assert.match(adminPage, /loadAdminDashboardData/);
+  assert.match(adminConsole, /kyc/);
+  assert.match(adminConsole, /transactions/);
+  assert.match(adminConsole, /payout/);
+  assert.match(adminConsole, /audit/);
+  assert.match(adminAuth, /agent_payouts/);
+  assert.match(adminAuth, /bookings/);
+  assert.ok(fs.existsSync("app/api/admin/bookings/route.ts"));
+  assert.ok(fs.existsSync("app/api/admin/payouts/route.ts"));
+  assert.ok(fs.existsSync("app/api/admin/payment-logs/route.ts"));
 });

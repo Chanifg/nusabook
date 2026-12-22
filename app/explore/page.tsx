@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { CityChips } from "@/components/marketplace/city-chips";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
+import { getCustomerSession, type CustomerProfileSession } from "@/lib/customer-session";
 
 // ─── Calendar Helpers ──────────────────────────────────────────────────────
 const MONTH_NAMES = [
@@ -108,7 +109,13 @@ export default function MarketplaceExplorePage() {
   const router = useRouter();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [customerSession, setCustomerSession] = useState<CustomerProfileSession | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const [isTrackModalOpen, setIsTrackModalOpen] = useState(false);
+
+  useEffect(() => {
+    setCustomerSession(getCustomerSession());
+  }, []);
   const [trackInput, setTrackInput] = useState("");
   const [trackError, setTrackError] = useState("");
   const [isScrolled, setIsScrolled] = useState(false);
@@ -192,7 +199,6 @@ export default function MarketplaceExplorePage() {
   const [selectedDuration, setSelectedDuration] = useState("");
   const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState("schedule");
-  const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 8;
 
   const toggleFacilityFilter = (keyword: string) => {
@@ -522,7 +528,7 @@ export default function MarketplaceExplorePage() {
                 }`}
               >
                 <div className="w-8 h-8 rounded-full bg-primary-container text-primary font-bold text-xs flex items-center justify-center shadow-sm">
-                  PN
+                  {customerSession ? customerSession.fullName.charAt(0).toUpperCase() : "PN"}
                 </div>
                 <div className="hidden sm:flex flex-col text-left">
                   <span
@@ -530,14 +536,14 @@ export default function MarketplaceExplorePage() {
                       isScrolled ? "text-on-surface" : "text-white drop-shadow-xs"
                     }`}
                   >
-                    Mitra Agen
+                    {customerSession ? customerSession.fullName : "Portal Akses"}
                   </span>
                   <span
                     className={`font-caption text-caption ${
                       isScrolled ? "text-outline" : "text-white/75"
                     }`}
                   >
-                    Pesona Nusantara
+                    {customerSession ? "Akun Wisatawan" : "Wisatawan & Mitra"}
                   </span>
                 </div>
                 <MaterialIcon
@@ -550,24 +556,34 @@ export default function MarketplaceExplorePage() {
 
               {/* Profile Dropdown Menu */}
               {isProfileOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-xl border border-outline-variant/20 py-2 z-50 text-xs text-on-surface">
+                <div className="absolute right-0 mt-2 w-60 bg-surface-container-lowest rounded-xl shadow-xl border border-outline-variant/20 py-2 z-50 text-xs text-on-surface">
                   <div className="px-4 py-2.5 border-b border-outline-variant/15">
                     <p className="font-body-semibold text-on-surface font-bold text-xs">
-                      Pesona Nusantara Tour
+                      {customerSession ? customerSession.fullName : "Akses Akun NusaBook"}
                     </p>
-                    <p className="text-on-surface-variant text-[11px]">Mitra Agen Terverifikasi</p>
+                    <p className="text-on-surface-variant text-[11px]">
+                      {customerSession ? customerSession.email : "Pilih Portal Wisatawan atau Mitra"}
+                    </p>
                   </div>
                   <div className="py-1">
+                    <Link
+                      href="/account"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
+                    >
+                      <MaterialIcon name="confirmation_number" className="text-base text-primary" />
+                      <span>Portal Wisatawan (Tiket Saya)</span>
+                    </Link>
                     <Link
                       href="/dashboard"
                       onClick={() => setIsProfileOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-on-surface hover:bg-surface-container-low font-body-semibold transition-colors"
                     >
                       <MaterialIcon name="dashboard" className="text-base text-primary" />
-                      <span>Dashboard</span>
+                      <span>Dashboard Mitra Travel</span>
                     </Link>
                     <Link
-                      href="/register"
+                      href="/register?role=agent"
                       onClick={() => setIsProfileOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-secondary hover:bg-surface-container-low font-body-semibold transition-colors font-bold"
                     >
@@ -579,8 +595,8 @@ export default function MarketplaceExplorePage() {
                       onClick={() => setIsProfileOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors"
                     >
-                      <MaterialIcon name="logout" className="text-base text-error" />
-                      <span>Logout</span>
+                      <MaterialIcon name="login" className="text-base text-error" />
+                      <span>{customerSession ? "Ganti Akun / Keluar" : "Masuk Akun"}</span>
                     </Link>
                   </div>
                 </div>

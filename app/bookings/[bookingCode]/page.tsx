@@ -1106,8 +1106,24 @@ export default function ETicketPage({
                 </div>
               ) : (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
+                    try {
+                      await fetch("/api/reviews", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          bookingCode,
+                          packageSlug: "all",
+                          customerName,
+                          rating,
+                          tags: selectedReviewTags,
+                          comment: reviewComment,
+                        }),
+                      });
+                    } catch {
+                      // silent fallback
+                    }
                     setIsReviewSubmitted(true);
                   }}
                   className="flex flex-col gap-4"

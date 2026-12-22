@@ -1,20 +1,64 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { MaterialIcon } from "@/components/ui/icon";
-import {
-  DEFAULT_DEMO_CUSTOMER,
-  saveCustomerSession,
-} from "@/lib/customer-session";
+import { saveCustomerSession } from "@/lib/customer-session";
+import type { UserRole } from "@/types/database.types";
+
+const VALID_ROLES: UserRole[] = [
+  "superadmin",
+  "agent_owner",
+  "agent_staff",
+  "customer",
+];
+
+function isValidRole(value: unknown): value is UserRole {
+  return typeof value === "string" && VALID_ROLES.includes(value as UserRole);
+}
+
+function isSafeInternalRedirect(target: string | null): target is string {
+  return Boolean(target && target.startsWith("/") && !target.startsWith("//"));
+}
+
+function resolveRoleRedirect(role: UserRole, redirectTarget: string | null): string {
+  const safeTarget = isSafeInternalRedirect(redirectTarget) ? redirectTarget : null;
+
+  if (role === "superadmin") {
+    if (safeTarget && !safeTarget.startsWith("/account")) {
+      return safeTarget;
+    }
+    return "/admin";
+  }
+
+  if (role === "customer") {
+    if (
+      safeTarget &&
+      !safeTarget.startsWith("/admin") &&
+      !safeTarget.startsWith("/dashboard")
+    ) {
+      return safeTarget;
+    }
+    return "/account";
+  }
+
+  // agent_owner or agent_staff
+  if (
+    safeTarget &&
+    !safeTarget.startsWith("/admin") &&
+    !safeTarget.startsWith("/account")
+  ) {
+    return safeTarget;
+  }
+  return "/dashboard";
+}
 
 export default function LoginPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  const [loginMode, setLoginMode] = useState<"customer" | "agent">("customer");
   const [redirectTarget, setRedirectTarget] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,21 +71,88 @@ export default function LoginPage() {
   const [forgotSuccess, setForgotSuccess] = useState(false);
   const [forgotError, setForgotError] = useState<string | null>(null);
 
+  const routeAuthenticatedUser = useCallback(
+    async (
+      userId: string,
+      userEmail: string | undefined,
+      metadataRole: unknown,
+      target: string | null
+    ): Promise<boolean> => {
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("full_name, phone_number, role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profileError) {
+        return false;
+      }
+
+      const resolvedRole = isValidRole(profile?.role)
+        ? profile.role
+        : isValidRole(metadataRole)
+          ? metadataRole
+          : null;
+
+      if (!resolvedRole) {
+        return false;
+      }
+
+      if (resolvedRole === "customer") {
+        saveCustomerSession({
+          id: userId,
+          fullName:
+            profile?.full_name || userEmail?.split("@")[0] || "Pelanggan Nusabook",
+          email: userEmail || email.trim(),
+          phoneNumber: profile?.phone_number || "",
+          role: "customer",
+          whatsappReminderEnabled: true,
+        });
+      }
+
+      router.replace(resolveRoleRedirect(resolvedRole, target));
+      router.refresh();
+      return true;
+    },
+    [email, router, supabase]
+  );
+
   useEffect(() => {
+    let active = true;
+    let parsedRedirect: string | null = null;
+
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      const roleParam = params.get("role");
-      if (roleParam === "agent" || roleParam === "mitra") {
-        setLoginMode("agent");
-      } else if (roleParam === "customer") {
-        setLoginMode("customer");
-      }
       const redirectParam = params.get("redirect");
-      if (redirectParam && redirectParam.startsWith("/")) {
+      if (isSafeInternalRedirect(redirectParam)) {
+        parsedRedirect = redirectParam;
         setRedirectTarget(redirectParam);
       }
     }
-  }, []);
+
+    const checkExistingSession = async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (active && user) {
+          await routeAuthenticatedUser(
+            user.id,
+            user.email,
+            user.user_metadata?.role,
+            parsedRedirect
+          );
+        }
+      } catch {
+        // Abaikan jika sesi belum tersedia
+      }
+    };
+
+    checkExistingSession();
+    return () => {
+      active = false;
+    };
+  }, [routeAuthenticatedUser, supabase.auth]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -52,13 +163,6 @@ export default function LoginPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showForgotModal]);
-
-  const handleDemoCustomerLogin = () => {
-    if (process.env.NODE_ENV === "production") return;
-    saveCustomerSession(DEFAULT_DEMO_CUSTOMER);
-    router.push(redirectTarget || "/account");
-    router.refresh();
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,56 +184,47 @@ export default function LoginPage() {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
-        password: password,
+        password,
       });
 
-      if (error) {
+      if (error || !data?.user) {
+        const msg = error?.message.toLowerCase() || "";
         if (
-          error.message.toLowerCase().includes("invalid login credentials") ||
-          error.message.toLowerCase().includes("invalid_grant")
+          msg.includes("invalid login credentials") ||
+          msg.includes("invalid_grant")
         ) {
           setErrorMessage("Email atau kata sandi yang Anda masukkan salah.");
-        } else if (error.message.toLowerCase().includes("email not confirmed")) {
+        } else if (msg.includes("email not confirmed")) {
           setErrorMessage(
             "Email Anda belum dikonfirmasi. Silakan periksa kotak masuk email Anda."
           );
         } else {
           setErrorMessage(
-            "Gagal masuk ke akun. Silakan periksa koneksi atau coba beberapa saat lagi."
+            "Gagal masuk ke akun. Pastikan akun terdaftar dan periksa koneksi Anda."
           );
         }
         setIsLoading(false);
         return;
       }
 
-      if (data?.user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("full_name, phone_number, role")
-          .eq("id", data.user.id)
-          .maybeSingle();
+      const routed = await routeAuthenticatedUser(
+        data.user.id,
+        data.user.email,
+        data.user.user_metadata?.role,
+        redirectTarget
+      );
 
-        const resolvedRole = profile?.role || (loginMode === "customer" ? "customer" : "agent_owner");
-
-        if (resolvedRole === "superadmin") {
-          router.push("/admin");
-        } else if (resolvedRole === "customer") {
-          saveCustomerSession({
-            id: data.user.id,
-            fullName: profile?.full_name || data.user.email?.split("@")[0] || "Pelanggan NusaBook",
-            email: data.user.email || email.trim(),
-            phoneNumber: profile?.phone_number || "",
-            role: "customer",
-            whatsappReminderEnabled: true,
-          });
-          router.push(redirectTarget || "/account");
-        } else {
-          router.push("/dashboard");
-        }
-        router.refresh();
+      if (!routed) {
+        await supabase.auth.signOut();
+        setErrorMessage(
+          "Profil akun tidak ditemukan atau peran belum dikonfigurasi. Silakan hubungi administrator."
+        );
+        setIsLoading(false);
       }
     } catch {
-      setErrorMessage("Terjadi kesalahan sistem saat mencoba masuk. Silakan coba lagi.");
+      setErrorMessage(
+        "Terjadi kesalahan sistem saat mencoba masuk. Silakan coba lagi."
+      );
       setIsLoading(false);
     }
   };
@@ -145,17 +240,24 @@ export default function LoginPage() {
 
     setForgotLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
-        redirectTo: `${window.location.origin}/login`,
-      });
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        forgotEmail.trim(),
+        {
+          redirectTo: `${window.location.origin}/login`,
+        }
+      );
 
       if (error) {
-        setForgotError("Permintaan reset kata sandi gagal. Pastikan email terdaftar.");
+        setForgotError(
+          "Permintaan reset kata sandi gagal. Pastikan email terdaftar."
+        );
       } else {
         setForgotSuccess(true);
       }
     } catch {
-      setForgotError("Terjadi kesalahan sistem. Silakan coba beberapa saat lagi.");
+      setForgotError(
+        "Terjadi kesalahan sistem. Silakan coba beberapa saat lagi."
+      );
     } finally {
       setForgotLoading(false);
     }
@@ -177,62 +279,29 @@ export default function LoginPage() {
               Nusabook
             </span>
             <span className="text-[10px] font-bold tracking-wide uppercase text-on-surface-variant">
-              {loginMode === "customer" ? "Portal Wisatawan" : "Backoffice Mitra"}
+              Portal Terpadu
             </span>
           </div>
         </Link>
 
         <h2 className="mt-6 text-2xl sm:text-3xl font-extrabold text-on-surface tracking-tight">
-          {loginMode === "customer" ? "Masuk ke Akun Wisatawan" : "Masuk ke Panel Mitra"}
+          Masuk ke Akun Nusabook
         </h2>
         <p className="mt-2 text-sm text-on-surface-variant">
-          {loginMode === "customer"
-            ? "Akses E-Tiket resmi, riwayat perjalanan, dan daftar penumpang tersimpan untuk checkout 1-klik."
-            : "Kelola katalog paket wisata, jadwal keberangkatan, dan pembukuan usaha Anda."}
+          Satu pintu masuk untuk Wisatawan, Mitra Agen Travel, dan Administrator.
         </p>
       </div>
 
       {/* Main Card */}
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-surface-container-lowest py-8 px-6 shadow-sm border border-outline-variant/30 rounded-2xl sm:px-10">
-          {/* Role Switcher Tabs */}
-          <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-xl bg-surface-container mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setLoginMode("customer");
-                setErrorMessage(null);
-              }}
-              className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                loginMode === "customer"
-                  ? "bg-primary text-on-primary shadow-sm"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              <MaterialIcon name="confirmation_number" className="text-base" />
-              <span>Wisatawan (Pelanggan)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLoginMode("agent");
-                setErrorMessage(null);
-              }}
-              className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                loginMode === "agent"
-                  ? "bg-primary text-on-primary shadow-sm"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              <MaterialIcon name="storefront" className="text-base" />
-              <span>Mitra Agen Travel</span>
-            </button>
-          </div>
-
           {/* Error Banner */}
           {errorMessage && (
             <div className="mb-6 rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800 flex items-start gap-3">
-              <MaterialIcon name="error" className="text-xl text-rose-600 shrink-0 mt-0.5" />
+              <MaterialIcon
+                name="error"
+                className="text-xl text-rose-600 shrink-0 mt-0.5"
+              />
               <div className="flex-1 font-medium">{errorMessage}</div>
             </div>
           )}
@@ -258,11 +327,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={
-                    loginMode === "customer"
-                      ? "anindya.paramitha@gmail.com"
-                      : "nama@travelanda.com"
-                  }
+                  placeholder="nama@email.com"
                   className="block w-full rounded-xl border border-outline-variant/40 bg-surface pl-11 pr-4 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition"
                 />
               </div>
@@ -328,16 +393,15 @@ export default function LoginPage() {
               >
                 {isLoading ? (
                   <>
-                    <MaterialIcon name="progress_activity" className="text-xl animate-spin" />
+                    <MaterialIcon
+                      name="progress_activity"
+                      className="text-xl animate-spin"
+                    />
                     <span>Memverifikasi akun...</span>
                   </>
                 ) : (
                   <>
-                    <span>
-                      {loginMode === "customer"
-                        ? "Masuk ke Portal Wisatawan"
-                        : "Masuk ke Dashboard Mitra"}
-                    </span>
+                    <span>Masuk</span>
                     <MaterialIcon name="arrow_forward" className="text-base" />
                   </>
                 )}
@@ -345,33 +409,26 @@ export default function LoginPage() {
             </div>
           </form>
 
-          {/* Instant Demo Access for Customer (non-production only) */}
-          {process.env.NODE_ENV !== "production" && loginMode === "customer" && (
-            <div className="mt-4 pt-4 border-t border-outline-variant/20">
-              <button
-                type="button"
-                onClick={handleDemoCustomerLogin}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-secondary-fixed/40 hover:bg-secondary-fixed/70 text-secondary px-4 py-2.5 text-xs font-bold border border-secondary/20 transition cursor-pointer"
-              >
-                <MaterialIcon name="bolt" className="text-base" />
-                <span>Masuk Instan Akun Demo Wisatawan (Anindya Paramitha)</span>
-              </button>
-            </div>
-          )}
-
-          {/* Registration Link */}
-          <div className="mt-6 border-t border-outline-variant/20 pt-6 text-center">
+          {/* Registration Links */}
+          <div className="mt-6 border-t border-outline-variant/20 pt-6 text-center space-y-2">
             <p className="text-sm text-on-surface-variant">
-              {loginMode === "customer"
-                ? "Belum memiliki akun wisatawan?"
-                : "Belum memiliki akun mitra tour & travel?"}{" "}
+              Belum memiliki akun?
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm">
               <Link
-                href={`/register?role=${loginMode}`}
+                href="/register?role=customer"
                 className="font-bold text-secondary hover:underline transition-colors"
               >
-                {loginMode === "customer" ? "Daftar Akun Pelanggan" : "Daftar Agen Baru"}
+                Daftar Wisatawan
               </Link>
-            </p>
+              <span className="text-outline-variant">|</span>
+              <Link
+                href="/register?role=agent"
+                className="font-bold text-primary hover:underline transition-colors"
+              >
+                Daftar Mitra Travel
+              </Link>
+            </div>
           </div>
         </div>
       </div>
@@ -384,15 +441,20 @@ export default function LoginPage() {
               Atur Ulang Kata Sandi
             </h3>
             <p className="text-sm text-on-surface-variant mb-4">
-              Masukkan alamat email yang terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi Anda.
+              Masukkan alamat email yang terdaftar. Kami akan mengirimkan tautan
+              untuk mengatur ulang kata sandi Anda.
             </p>
 
             {forgotSuccess ? (
               <div className="space-y-4">
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-800 flex items-start gap-3">
-                  <MaterialIcon name="check_circle" className="text-xl text-emerald-600 shrink-0 mt-0.5" />
+                  <MaterialIcon
+                    name="check_circle"
+                    className="text-xl text-emerald-600 shrink-0 mt-0.5"
+                  />
                   <div>
-                    Tautan reset kata sandi telah dikirim ke email Anda. Silakan periksa folder inbox atau spam.
+                    Tautan reset kata sandi telah dikirim ke email Anda. Silakan
+                    periksa folder inbox atau spam.
                   </div>
                 </div>
                 <button
@@ -441,7 +503,10 @@ export default function LoginPage() {
                     className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover transition disabled:opacity-60"
                   >
                     {forgotLoading ? (
-                      <MaterialIcon name="progress_activity" className="text-base animate-spin" />
+                      <MaterialIcon
+                        name="progress_activity"
+                        className="text-base animate-spin"
+                      />
                     ) : (
                       "Kirim Tautan"
                     )}

@@ -46,14 +46,18 @@ test("POST /api/bookings accepts optional customerId and stores customer_id", ()
   assert.ok(routeSrc.includes("customer_id"), "POST /api/bookings should store customer_id in bookingRecord");
 });
 
-test("Auth pages (/register and /login) support switching between Wisatawan (customer) and Mitra Travel (agent_owner) plus RBAC guard", () => {
+test("Auth pages (/register and /login) support unified multi-role login without demo bypass plus RBAC guard", () => {
   const registerSrc = read("app/(auth)/register/page.tsx");
   assert.ok(registerSrc.includes("customer"), "/register should support customer role");
   assert.ok(registerSrc.includes("Wisatawan"), "/register should show Wisatawan tab option");
 
   const loginSrc = read("app/(auth)/login/page.tsx");
   assert.ok(loginSrc.includes("/account"), "/login should redirect customer users to /account");
-  assert.ok(loginSrc.includes("Wisatawan"), "/login should include Wisatawan role option / demo login");
+  assert.ok(loginSrc.includes("/dashboard"), "/login should redirect agent users to /dashboard");
+  assert.ok(loginSrc.includes("/admin"), "/login should redirect superadmin users to /admin");
+  assert.ok(loginSrc.includes("agent_staff"), "/login should support agent_staff role");
+  assert.ok(!loginSrc.includes("loginMode"), "/login should be unified without role switcher tabs");
+  assert.ok(!loginSrc.includes("DEFAULT_DEMO_CUSTOMER"), "/login should not include demo bypass login");
 
   const middlewareSrc = read("middleware.ts");
   assert.ok(middlewareSrc.includes('"/account"'), "middleware.ts should include /account in session check");
@@ -77,3 +81,23 @@ test("Checkout page (/[slug]/booking) integrates customer auto-fill and 1-click 
   assert.ok(bookingPageSrc.includes("Penumpang Tersimpan"), "Booking page should allow 1-click fill from saved travelers");
   assert.ok(bookingPageSrc.includes("customerId"), "Booking page should pass customerId to POST /api/bookings");
 });
+
+test("Reviews API (/api/reviews) persists post-trip reviews and integrates with E-Ticket and Package Detail View", () => {
+  assert.equal(exists("app/api/reviews/route.ts"), true, "app/api/reviews/route.ts should exist");
+  const reviewsApi = read("app/api/reviews/route.ts");
+  assert.ok(reviewsApi.includes("export async function GET"), "Should export GET handler");
+  assert.ok(reviewsApi.includes("export async function POST"), "Should export POST handler");
+
+  const eTicketSrc = read("app/bookings/[bookingCode]/page.tsx");
+  assert.ok(eTicketSrc.includes("/api/reviews"), "E-Ticket review form should submit to /api/reviews");
+
+  const pkgDetailSrc = read("app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx");
+  assert.ok(pkgDetailSrc.includes("/api/reviews"), "Package detail view should fetch reviews from /api/reviews");
+});
+
+test("Explore page (/explore) has dynamic profile dropdown session state and dynamic pagination without dead page buttons", () => {
+  const exploreSrc = read("app/explore/page.tsx");
+  assert.ok(exploreSrc.includes("getCustomerSession"), "Explore page should check getCustomerSession for dynamic navbar profile");
+  assert.ok(exploreSrc.includes("totalPages"), "Explore page should compute totalPages dynamically instead of static 2, 3, 4 buttons");
+});
+

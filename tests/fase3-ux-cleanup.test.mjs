@@ -4,12 +4,12 @@ import fs from "node:fs";
 
 test("Fase 3 Mobile Admin Shell: responsive drawer replaces always-visible fixed sidebar", () => {
   const adminShell = fs.readFileSync("components/admin/admin-shell.tsx", "utf8");
-  assert.match(adminShell, /hidden lg:flex/);
+  assert.match(adminShell, /lg:translate-x-0/);
   assert.match(adminShell, /mobileMenuOpen/);
-  assert.match(adminShell, /#kyc/);
-  assert.match(adminShell, /#transactions/);
-  assert.match(adminShell, /#payout/);
-  assert.match(adminShell, /#audit/);
+  assert.match(adminShell, /"kyc"/);
+  assert.match(adminShell, /"transactions"/);
+  assert.match(adminShell, /"payout"/);
+  assert.match(adminShell, /"audit"/);
 
   const adminLayout = fs.readFileSync("app/(admin)/layout.tsx", "utf8");
   assert.match(adminLayout, /AdminShell/);
