@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getBackofficeContext } from "@/lib/backoffice/context";
 import { PackageForm } from "@/components/dashboard/package-form";
 import type { TourPackage } from "@/types/database.types";
 
@@ -14,27 +14,12 @@ export default async function EditPackagePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: agent } = await supabase
-    .from("travel_agents")
-    .select("id")
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const { supabase, agent } = await getBackofficeContext();
 
   if (!agent) {
-    redirect("/login");
+    redirect("/dashboard/profile");
   }
 
-  // Strict ownership check: only fetch if package belongs to this agent
   const { data: packageData, error } = await supabase
     .from("tour_packages")
     .select("*")
@@ -43,7 +28,6 @@ export default async function EditPackagePage({
     .maybeSingle();
 
   if (error || !packageData) {
-    // Cross-tenant access attempt or package does not exist
     redirect("/dashboard/packages");
   }
 

@@ -11,7 +11,13 @@ export const metadata = {
   description: "Manajemen jadwal perjalanan, alokasi kuota, dan harga tiket trip.",
 };
 
-export default async function SchedulesPage() {
+export default async function SchedulesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ packageId?: string }>;
+}) {
+  const resolvedParams = searchParams ? await searchParams : {};
+  const requestedPackageId = resolvedParams?.packageId || "";
   const { supabase, agent } = await getBackofficeContext();
 
   if (!agent) {
@@ -45,5 +51,16 @@ export default async function SchedulesPage() {
     schedules = (schedulesData as unknown as ScheduleWithPackage[]) || [];
   }
 
-  return <SchedulesList initialSchedules={schedules} packages={packages} />;
+  const initialPackageFilter =
+    requestedPackageId && packages.some((p) => p.id === requestedPackageId)
+      ? requestedPackageId
+      : "ALL";
+
+  return (
+    <SchedulesList
+      initialSchedules={schedules}
+      packages={packages}
+      initialPackageFilter={initialPackageFilter}
+    />
+  );
 }

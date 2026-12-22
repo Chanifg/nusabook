@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getBackofficeContext } from "@/lib/backoffice/context";
 import { PackageForm } from "@/components/dashboard/package-form";
 
 export const metadata = {
@@ -8,24 +8,10 @@ export const metadata = {
 };
 
 export default async function NewPackagePage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: agent } = await supabase
-    .from("travel_agents")
-    .select("id")
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const { agent } = await getBackofficeContext();
 
   if (!agent) {
-    redirect("/login");
+    redirect("/dashboard/profile");
   }
 
   return <PackageForm agentId={agent.id} isEditing={false} />;

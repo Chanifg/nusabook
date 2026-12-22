@@ -17,6 +17,7 @@ export type PackageOption = Pick<TourPackage, "id" | "title">;
 interface SchedulesListProps {
   initialSchedules: ScheduleWithPackage[];
   packages: PackageOption[];
+  initialPackageFilter?: string;
 }
 
 const CAL_MONTH_NAMES = [
@@ -27,6 +28,7 @@ const CAL_MONTH_NAMES = [
 export function SchedulesList({
   initialSchedules,
   packages,
+  initialPackageFilter = "ALL",
 }: SchedulesListProps) {
   const router = useRouter();
   const supabase = createClient();
@@ -34,7 +36,7 @@ export function SchedulesList({
   const [schedules, setSchedules] = useState<ScheduleWithPackage[]>(initialSchedules);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [packageFilter, setPackageFilter] = useState<string>("ALL");
+  const [packageFilter, setPackageFilter] = useState<string>(initialPackageFilter);
   const [activeTab, setActiveTab] = useState<"table" | "calendar">("table");
   const now = new Date();
   const [calMonth, setCalMonth] = useState<number>(now.getMonth());
@@ -47,8 +49,11 @@ export function SchedulesList({
   const [deleteSchedule, setDeleteSchedule] = useState<ScheduleWithPackage | null>(null);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
 
+  const defaultSelectedPackageId =
+    initialPackageFilter !== "ALL" ? initialPackageFilter : packages[0]?.id || "";
+
   // Batch Generator Fields
-  const [batchPackageId, setBatchPackageId] = useState(packages[0]?.id || "");
+  const [batchPackageId, setBatchPackageId] = useState(defaultSelectedPackageId);
   const [batchDayOfWeek, setBatchDayOfWeek] = useState<number[]>([6]); // 0=Sun, 6=Sat
   const [batchWeeks, setBatchWeeks] = useState(8);
   const [batchTotalQuota, setBatchTotalQuota] = useState(14);
@@ -57,7 +62,7 @@ export function SchedulesList({
   const [batchResult, setBatchResult] = useState<{ count: number } | null>(null);
 
   // Form Fields
-  const [formPackageId, setFormPackageId] = useState(packages[0]?.id || "");
+  const [formPackageId, setFormPackageId] = useState(defaultSelectedPackageId);
   const [formDepartureDate, setFormDepartureDate] = useState("");
   const [formReturnDate, setFormReturnDate] = useState("");
   const [formTotalQuota, setFormTotalQuota] = useState(14);

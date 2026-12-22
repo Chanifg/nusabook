@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getBackofficeContext } from "@/lib/backoffice/context";
+import { getJakartaTodayDateString } from "@/lib/payment/pricing";
 import { PackagesList, type PackageItem } from "@/components/dashboard/packages-list";
 import type { TourPackage } from "@/types/database.types";
 
@@ -31,10 +32,12 @@ export default async function PackagesPage() {
     redirect("/dashboard/profile");
   }
 
-  // Fetch non-deleted packages with associated schedules count
+  const today = getJakartaTodayDateString();
+
+  // Fetch non-deleted packages with upcoming non-deleted schedules count
   const { data: packagesData } = await (supabase.from("tour_packages") as any)
     .select(
-      "id, title, slug, category, destination_city, duration_days, duration_nights, thumbnail_url, is_published, created_at, trip_schedules(id, deleted_at)"
+      "id, title, slug, category, destination_city, duration_days, duration_nights, thumbnail_url, is_published, created_at, trip_schedules(id, departure_date, deleted_at)"
     )
     .eq("agent_id", agent.id)
     .is("deleted_at", null)
@@ -42,7 +45,11 @@ export default async function PackagesPage() {
 
   const typedPackages = ((packagesData as unknown as any[]) || []).map((pkg) => ({
     ...pkg,
-    trip_schedules: (pkg.trip_schedules || []).filter((s: any) => !s.deleted_at),
+    trip_schedules: (pkg.trip_schedules || []).filter(
+      (s: any) =>
+        !s.deleted_at &&
+        String(s.departure_date || "").slice(0, 10) >= today
+    ),
   })) as PackageWithSchedules[];
 
   const formattedPackages: PackageItem[] = typedPackages.map((pkg) => ({

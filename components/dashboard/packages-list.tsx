@@ -444,8 +444,17 @@ export function PackagesList({
                       </span>
                       <span className="flex items-center gap-1">
                         <MaterialIcon name="event_available" className="text-sm text-secondary" />
-                        <strong>{pkg.schedules_count} Batch Jadwal</strong>
+                        <strong>{pkg.schedules_count} Jadwal Aktif</strong>
                       </span>
+                      {pkg.is_published && pkg.schedules_count === 0 && (
+                        <Link
+                          href={`/dashboard/schedules?packageId=${pkg.id}`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold hover:bg-amber-100 transition-colors"
+                        >
+                          <MaterialIcon name="warning" className="text-xs text-amber-600" />
+                          Perlu jadwal agar tayang
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -469,7 +478,7 @@ export function PackagesList({
 
                   <div className="flex items-center gap-space-xs self-end sm:self-center shrink-0">
                     <Link
-                      href="/dashboard/schedules"
+                      href={`/dashboard/schedules?packageId=${pkg.id}`}
                       className="p-space-sm rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-primary transition-colors flex items-center gap-1 font-caption text-caption font-semibold"
                       title="Kelola Jadwal Batch"
                     >
@@ -485,15 +494,17 @@ export function PackagesList({
                       <MaterialIcon name="edit" className="text-lg" />
                     </Link>
 
-                    <Link
-                      href={`/${agentSlug}/packages/${pkg.slug}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-space-sm rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-colors"
-                      title="Lihat Tampilan Storefront Publik"
-                    >
-                      <MaterialIcon name="open_in_new" className="text-lg" />
-                    </Link>
+                    {agentSlug && pkg.is_published && pkg.schedules_count > 0 && (
+                      <Link
+                        href={`/${agentSlug}/packages/${pkg.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-space-sm rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-colors"
+                        title="Lihat Tampilan Storefront Publik"
+                      >
+                        <MaterialIcon name="open_in_new" className="text-lg" />
+                      </Link>
+                    )}
 
                     <button
                       type="button"

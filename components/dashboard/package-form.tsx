@@ -4,7 +4,9 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { formatRupiah } from "@/lib/utils";
 import { MaterialIcon } from "@/components/ui/icon";
+import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import type { TourPackage } from "@/types/database.types";
 
 export interface ItineraryActivity {
@@ -53,6 +55,17 @@ export function PackageForm({
   const [bannerUploadError, setBannerUploadError] = useState<string | null>(null);
   const [isDraggingBanner, setIsDraggingBanner] = useState(false);
   const [activeStep, setActiveStep] = useState(1);
+
+  // Step 4: Initial Schedule & Pricing (for new packages)
+  const getDefaultDepartureDate = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split("T")[0];
+  };
+  const [createInitialSchedule, setCreateInitialSchedule] = useState(!isEditing);
+  const [initialDepartureDate, setInitialDepartureDate] = useState(getDefaultDepartureDate);
+  const [initialTotalQuota, setInitialTotalQuota] = useState(14);
+  const [initialPricePerPax, setInitialPricePerPax] = useState(350000);
 
   const uploadBannerFile = async (file: File) => {
     setBannerUploadError(null);
@@ -233,23 +246,49 @@ export function PackageForm({
   const handleSave = async (publish: boolean) => {
     if (!title.trim()) {
       setErrorMessage("Nama paket wisata wajib diisi");
+      setActiveStep(1);
       return;
     }
     if (!destinationCity.trim()) {
       setErrorMessage("Kota destinasi wajib diisi");
+      setActiveStep(1);
       return;
     }
 
     const cleanThumbnail = thumbnailUrl.trim();
-    if (cleanThumbnail) {
+    if (cleanThumbnail && !cleanThumbnail.startsWith("/")) {
       try {
         const parsedThumb = new URL(cleanThumbnail);
-        if (parsedThumb.protocol !== "https:") {
-          setErrorMessage("URL gambar thumbnail wajib menggunakan protokol https:// yang valid.");
+        const isLocalHttp =
+          parsedThumb.protocol === "http:" &&
+          (parsedThumb.hostname === "127.0.0.1" || parsedThumb.hostname === "localhost");
+        if (parsedThumb.protocol !== "https:" && !isLocalHttp) {
+          setErrorMessage("Format URL gambar thumbnail tidak valid.");
+          setActiveStep(1);
           return;
         }
       } catch {
         setErrorMessage("Format URL gambar thumbnail tidak valid.");
+        setActiveStep(1);
+        return;
+      }
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    if (!isEditing && createInitialSchedule) {
+      if (!initialDepartureDate || initialDepartureDate < todayStr) {
+        setErrorMessage("Tanggal keberangkatan awal minimal hari ini atau mendatang.");
+        setActiveStep(4);
+        return;
+      }
+      if (initialTotalQuota < 1) {
+        setErrorMessage("Kuota kursi awal minimal 1 peserta.");
+        setActiveStep(4);
+        return;
+      }
+      if (initialPricePerPax < 10000) {
+        setErrorMessage("Harga per peserta minimal Rp 10.000.");
+        setActiveStep(4);
         return;
       }
     }
@@ -257,34 +296,73 @@ export function PackageForm({
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const payload = {
+    const baseSlug = (slug.trim() || title.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-"))
+      .slice(0, 60) || `paket-${Date.now()}`;
+
+    const buildPayload = (pkgSlug: string) => ({
       agent_id: agentId,
       title: title.trim(),
-      slug: slug.trim() || title.toLowerCase().replace(/\s+/g, "-"),
+      slug: pkgSlug,
       category,
       destination_city: destinationCity.trim(),
       duration_days: durationDays,
       duration_nights: durationNights,
       meeting_point: meetingPoint.trim(),
       description: description.trim(),
-      thumbnail_url: thumbnailUrl.trim(),
+      thumbnail_url: cleanThumbnail || null,
       facilities_included: inclusions,
       facilities_excluded: exclusions,
       itinerary: itinerary as any,
       is_published: publish,
-    };
+    });
 
     try {
+      let savedPackageId = initialData?.id || "";
+
       if (isEditing && initialData?.id) {
         const { error } = await supabase
           .from("tour_packages")
-          .update(payload)
+          .update(buildPayload(baseSlug))
           .eq("id", initialData.id);
 
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("tour_packages").insert(payload);
-        if (error) throw error;
+        let insertRes = await supabase
+          .from("tour_packages")
+          .insert(buildPayload(baseSlug))
+          .select("id")
+          .single();
+
+        if (insertRes.error && (insertRes.error as any).code === "23505") {
+          const uniqueSlug = `${baseSlug.slice(0, 52)}-${Math.random().toString(36).slice(2, 6)}`;
+          insertRes = await supabase
+            .from("tour_packages")
+            .insert(buildPayload(uniqueSlug))
+            .select("id")
+            .single();
+        }
+
+        if (insertRes.error) throw insertRes.error;
+        savedPackageId = insertRes.data?.id || "";
+
+        if (createInitialSchedule && savedPackageId) {
+          const retDate = new Date(initialDepartureDate);
+          retDate.setDate(retDate.getDate() + Math.max(1, durationDays) - 1);
+          const returnDateStr = retDate.toISOString().split("T")[0];
+
+          const { error: schedErr } = await supabase.from("trip_schedules").insert({
+            package_id: savedPackageId,
+            departure_date: initialDepartureDate,
+            return_date: returnDateStr,
+            total_quota: initialTotalQuota,
+            reserved_quota: 0,
+            booked_quota: 0,
+            price_per_pax: initialPricePerPax,
+            status: "OPEN",
+          });
+
+          if (schedErr) throw schedErr;
+        }
       }
 
       router.push("/dashboard/packages");
@@ -318,9 +396,6 @@ export function PackageForm({
               <h1 className="font-headline-md text-headline-md text-on-surface font-bold">
                 {isEditing ? "Edit Paket Wisata" : "Tambah Paket Wisata Baru"}
               </h1>
-              <span className="px-space-sm py-0.5 rounded-full bg-surface-container-high text-primary font-micro-badge text-micro-badge uppercase tracking-wider font-bold">
-                Modul FR-5.1
-              </span>
             </div>
           </div>
 
@@ -353,15 +428,14 @@ export function PackageForm({
           </div>
         </div>
 
-        {/* Stepper Navigation Tab Strip */}
+        {/* Stepper Navigation Tab Strip (4 Functional Steps) */}
         <div className="bg-surface-container-lowest rounded-xl p-space-sm shadow-sm overflow-x-auto border border-outline-variant/20">
-          <div className="grid grid-cols-5 min-w-[760px] gap-space-xs">
+          <div className="grid grid-cols-4 min-w-[640px] gap-space-xs">
             {[
-              { num: 1, label: "Info Dasar & Destinasi" },
-              { num: 2, label: "Rute & Itinerary Jam" },
+              { num: 1, label: "Info Dasar & Foto" },
+              { num: 2, label: "Rute & Itinerary" },
               { num: 3, label: "Fasilitas & Inklusi" },
-              { num: 4, label: "Kuota & Pricing Tier" },
-              { num: 5, label: "SIMAKSI & Asuransi" },
+              { num: 4, label: "Jadwal & Harga Awal" },
             ].map((step) => {
               const isActive = activeStep === step.num;
               return (
@@ -369,7 +443,7 @@ export function PackageForm({
                   key={step.num}
                   type="button"
                   onClick={() => setActiveStep(step.num)}
-                  className={`flex items-center gap-space-sm p-space-sm rounded-lg text-left transition-all ${
+                  className={`flex items-center gap-space-sm p-space-sm rounded-lg text-left transition-all cursor-pointer ${
                     isActive
                       ? "bg-primary-container text-on-primary shadow-sm"
                       : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container"
@@ -411,6 +485,7 @@ export function PackageForm({
         {/* Main Left Panel (8 cols) */}
         <div className="lg:col-span-8 flex flex-col gap-space-lg">
           {/* Step 1: Info Dasar */}
+          {activeStep === 1 && (
           <section className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md border border-outline-variant/20">
             <div className="flex items-center justify-between pb-space-xs border-b border-surface-container-low">
               <div className="flex items-center gap-space-sm">
@@ -702,8 +777,10 @@ export function PackageForm({
               />
             </div>
           </section>
+          )}
 
           {/* Section 2: Itinerary */}
+          {activeStep === 2 && (
           <section className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md border border-outline-variant/20">
             <div className="flex items-center justify-between pb-space-xs border-b border-surface-container-low">
               <div className="flex items-center gap-space-sm">
@@ -813,8 +890,10 @@ export function PackageForm({
               </div>
             ))}
           </section>
+          )}
 
           {/* Section 3: Inklusi & Eksklusi */}
+          {activeStep === 3 && (
           <section className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md border border-outline-variant/20">
             <div className="flex items-center gap-space-sm pb-space-xs border-b border-surface-container-low">
               <div className="w-8 h-8 rounded-lg bg-primary-fixed flex items-center justify-center text-primary">
@@ -918,6 +997,145 @@ export function PackageForm({
               </div>
             </div>
           </section>
+          )}
+
+          {/* Section 4: Jadwal Keberangkatan & Harga Awal */}
+          {activeStep === 4 && (
+          <section className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md border border-outline-variant/20">
+            <div className="flex items-center gap-space-sm pb-space-xs border-b border-surface-container-low">
+              <div className="w-8 h-8 rounded-lg bg-primary-fixed flex items-center justify-center text-primary">
+                <MaterialIcon name="calendar_month" className="text-lg" />
+              </div>
+              <div>
+                <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold">
+                  Jadwal Keberangkatan &amp; Harga Awal
+                </h2>
+                <p className="font-caption text-caption text-on-surface-variant">
+                  Paket wisata baru akan langsung tayang di marketplace jika memiliki minimal 1 jadwal keberangkatan mendatang.
+                </p>
+              </div>
+            </div>
+
+            {isEditing && initialData?.id ? (
+              <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-on-surface">
+                    Kelola jadwal keberangkatan paket ini
+                  </p>
+                  <p className="text-xs text-on-surface-variant">
+                    Tambah tanggal baru, ubah harga per pax, atau sesuaikan kuota kursi pada halaman Jadwal &amp; Alokasi Kuota.
+                  </p>
+                </div>
+                <Link
+                  href={`/dashboard/schedules?packageId=${initialData.id}`}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-xs font-bold shrink-0"
+                >
+                  <MaterialIcon name="calendar_month" className="text-base" />
+                  <span>Kelola Jadwal Paket Ini</span>
+                </Link>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-space-md">
+                <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
+                  <div>
+                    <p className="text-sm font-bold text-on-surface">
+                      Buat jadwal keberangkatan pertama sekarang
+                    </p>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      Otomatis membuka 1 batch jadwal saat paket disimpan agar siap dipesan wisatawan.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={createInitialSchedule}
+                    onChange={setCreateInitialSchedule}
+                    ariaLabel="Buat jadwal keberangkatan pertama sekarang"
+                  />
+                </div>
+
+                {createInitialSchedule && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="font-body-semibold text-body-semibold text-on-surface text-sm">
+                        Tanggal Berangkat <span className="text-error">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        min={new Date().toISOString().split("T")[0]}
+                        value={initialDepartureDate}
+                        onChange={(e) => setInitialDepartureDate(e.target.value)}
+                        className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-low text-on-surface font-body-regular border border-outline-variant/30 text-sm outline-none focus:ring-1 focus:ring-primary"
+                        required
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="font-body-semibold text-body-semibold text-on-surface text-sm">
+                        Kuota Kursi (Pax) <span className="text-error">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={initialTotalQuota}
+                        onChange={(e) => setInitialTotalQuota(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-low text-on-surface font-body-regular border border-outline-variant/30 text-sm outline-none focus:ring-1 focus:ring-primary"
+                        required
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="font-body-semibold text-body-semibold text-on-surface text-sm">
+                        Harga per Pax (Rp) <span className="text-error">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min={10000}
+                        step={5000}
+                        value={initialPricePerPax}
+                        onChange={(e) => setInitialPricePerPax(Math.max(0, parseInt(e.target.value) || 0))}
+                        className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-low text-on-surface font-body-regular border border-outline-variant/30 text-sm outline-none focus:ring-1 focus:ring-primary"
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+          )}
+
+          {/* Step Navigation Footer */}
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
+              disabled={activeStep === 1}
+              onClick={() => setActiveStep((s) => Math.max(1, s - 1))}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-sm font-semibold transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              <MaterialIcon name="arrow_back" className="text-base" />
+              <span>Sebelumnya</span>
+            </button>
+
+            {activeStep < 4 ? (
+              <button
+                type="button"
+                onClick={() => setActiveStep((s) => Math.min(4, s + 1))}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <span>Lanjut ke Langkah {activeStep + 1}</span>
+                <MaterialIcon name="arrow_forward" className="text-base" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleSave(true)}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-secondary-container hover:bg-secondary text-on-primary text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <MaterialIcon name="rocket_launch" className="text-base" />
+                <span>{isSubmitting ? "Memproses..." : "Publikasikan Paket"}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Right Sidebar (4 cols) */}
@@ -968,7 +1186,9 @@ export function PackageForm({
                 <div className="pt-2 border-t border-surface-container flex items-center justify-between">
                   <span className="text-xs text-on-surface-variant">Mulai Dari:</span>
                   <span className="text-base font-bold text-primary font-headline-sm">
-                    Rp 375.000
+                    {!isEditing && createInitialSchedule && initialPricePerPax > 0
+                      ? formatRupiah(initialPricePerPax)
+                      : "Diatur di Jadwal"}
                   </span>
                 </div>
               </div>
@@ -992,6 +1212,145 @@ export function PackageForm({
               <strong className="text-primary font-bold">2.0% Flat</strong>
             </div>
           </section>
+          )}
+
+          {/* Section 4: Jadwal Keberangkatan & Harga Awal */}
+          {activeStep === 4 && (
+          <section className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md border border-outline-variant/20">
+            <div className="flex items-center gap-space-sm pb-space-xs border-b border-surface-container-low">
+              <div className="w-8 h-8 rounded-lg bg-primary-fixed flex items-center justify-center text-primary">
+                <MaterialIcon name="calendar_month" className="text-lg" />
+              </div>
+              <div>
+                <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold">
+                  Jadwal Keberangkatan &amp; Harga Awal
+                </h2>
+                <p className="font-caption text-caption text-on-surface-variant">
+                  Paket wisata baru akan langsung tayang di marketplace jika memiliki minimal 1 jadwal keberangkatan mendatang.
+                </p>
+              </div>
+            </div>
+
+            {isEditing && initialData?.id ? (
+              <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-on-surface">
+                    Kelola jadwal keberangkatan paket ini
+                  </p>
+                  <p className="text-xs text-on-surface-variant">
+                    Tambah tanggal baru, ubah harga per pax, atau sesuaikan kuota kursi pada halaman Jadwal &amp; Alokasi Kuota.
+                  </p>
+                </div>
+                <Link
+                  href={`/dashboard/schedules?packageId=${initialData.id}`}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-xs font-bold shrink-0"
+                >
+                  <MaterialIcon name="calendar_month" className="text-base" />
+                  <span>Kelola Jadwal Paket Ini</span>
+                </Link>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-space-md">
+                <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-low border border-outline-variant/20">
+                  <div>
+                    <p className="text-sm font-bold text-on-surface">
+                      Buat jadwal keberangkatan pertama sekarang
+                    </p>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      Otomatis membuka 1 batch jadwal saat paket disimpan agar siap dipesan wisatawan.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={createInitialSchedule}
+                    onChange={setCreateInitialSchedule}
+                    ariaLabel="Buat jadwal keberangkatan pertama sekarang"
+                  />
+                </div>
+
+                {createInitialSchedule && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="font-body-semibold text-body-semibold text-on-surface text-sm">
+                        Tanggal Berangkat <span className="text-error">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        min={new Date().toISOString().split("T")[0]}
+                        value={initialDepartureDate}
+                        onChange={(e) => setInitialDepartureDate(e.target.value)}
+                        className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-low text-on-surface font-body-regular border border-outline-variant/30 text-sm outline-none focus:ring-1 focus:ring-primary"
+                        required
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="font-body-semibold text-body-semibold text-on-surface text-sm">
+                        Kuota Kursi (Pax) <span className="text-error">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={initialTotalQuota}
+                        onChange={(e) => setInitialTotalQuota(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-low text-on-surface font-body-regular border border-outline-variant/30 text-sm outline-none focus:ring-1 focus:ring-primary"
+                        required
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="font-body-semibold text-body-semibold text-on-surface text-sm">
+                        Harga per Pax (Rp) <span className="text-error">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min={10000}
+                        step={5000}
+                        value={initialPricePerPax}
+                        onChange={(e) => setInitialPricePerPax(Math.max(0, parseInt(e.target.value) || 0))}
+                        className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-low text-on-surface font-body-regular border border-outline-variant/30 text-sm outline-none focus:ring-1 focus:ring-primary"
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+          )}
+
+          {/* Step Navigation Footer */}
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
+              disabled={activeStep === 1}
+              onClick={() => setActiveStep((s) => Math.max(1, s - 1))}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-sm font-semibold transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              <MaterialIcon name="arrow_back" className="text-base" />
+              <span>Sebelumnya</span>
+            </button>
+
+            {activeStep < 4 ? (
+              <button
+                type="button"
+                onClick={() => setActiveStep((s) => Math.min(4, s + 1))}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <span>Lanjut ke Langkah {activeStep + 1}</span>
+                <MaterialIcon name="arrow_forward" className="text-base" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleSave(true)}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-secondary-container hover:bg-secondary text-on-primary text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <MaterialIcon name="rocket_launch" className="text-base" />
+                <span>{isSubmitting ? "Memproses..." : "Publikasikan Paket"}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
