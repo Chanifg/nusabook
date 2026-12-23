@@ -146,36 +146,33 @@ export default function RegisterPage() {
       setIsLoading(true);
 
       try {
-        const { data: authData, error: authError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password: password,
-          options: {
-            data: {
-              full_name: fullName.trim(),
-              phone_number: phoneNumber.trim(),
-              role: "customer",
-            },
-          },
+        const regRes = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accountType: "customer",
+            email: email.trim(),
+            password,
+            fullName: fullName.trim(),
+            phoneNumber: phoneNumber.trim(),
+          }),
         });
+        const regJson = await regRes.json();
 
-        if (authError || !authData?.user) {
+        if (!regRes.ok || !regJson.success) {
           setErrorMessage(
-            authError?.message || "Gagal mendaftarkan akun pelanggan. Silakan periksa data Anda."
+            regJson.error || "Gagal mendaftarkan akun pelanggan. Silakan periksa data Anda."
           );
           setIsLoading(false);
           return;
         }
 
-        const customerId = authData.user.id;
+        const customerId = regJson.userId as string;
 
-        if (authData.session) {
-          await supabase.from("profiles").insert({
-            id: customerId,
-            full_name: fullName.trim(),
-            phone_number: phoneNumber.trim(),
-            role: "customer" as UserRole,
-          });
-        }
+        await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
 
         saveCustomerSession({
           id: customerId,
@@ -246,67 +243,42 @@ export default function RegisterPage() {
     setIsLoading(true);
 
     try {
-      const { data: authData, error: authError } = await supabase.auth.signUp({
+      const regRes = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountType: "partner",
+          email: email.trim(),
+          password,
+          fullName: fullName.trim(),
+          phoneNumber: phoneNumber.trim(),
+          businessName: businessName.trim(),
+          slug: slug.trim().toLowerCase(),
+          officeAddress: officeAddress.trim(),
+          city: city.trim(),
+          businessWhatsapp: businessWhatsapp.trim(),
+          bankName: bankName.trim(),
+          bankAccountNumber: bankAccountNumber.trim(),
+          bankAccountName: bankAccountName.trim(),
+          description: description.trim() || null,
+        }),
+      });
+      const regJson = await regRes.json();
+
+      if (!regRes.ok || !regJson.success) {
+        setErrorMessage(regJson.error || "Pendaftaran akun gagal. Silakan coba lagi.");
+        setIsLoading(false);
+        return;
+      }
+
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
         email: email.trim(),
-        password: password,
-        options: {
-          data: {
-            full_name: fullName.trim(),
-            phone_number: phoneNumber.trim(),
-          },
-        },
+        password,
       });
 
-      if (authError || !authData.user) {
-        if (authError?.message.toLowerCase().includes("user already registered")) {
-          setErrorMessage("Email ini sudah terdaftar. Silakan masuk ke akun Anda.");
-        } else {
-          setErrorMessage(authError?.message || "Pendaftaran akun gagal. Silakan coba lagi.");
-        }
-        setIsLoading(false);
-        return;
-      }
-
-      if (!authData.session) {
-        setIsLoading(false);
-        setErrorMessage(null);
-        setIsConfirmPending(true);
-        return;
-      }
-
-      const userId = authData.user.id;
-
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: userId,
-        full_name: fullName.trim(),
-        phone_number: phoneNumber.trim(),
-        role: "agent_owner" as UserRole,
-      });
-
-      if (profileError) {
-        setErrorMessage("Gagal membuat profil pengguna. Silakan coba kembali atau hubungi bantuan.");
-        setIsLoading(false);
-        return;
-      }
-
-      const { error: agentError } = await supabase.from("travel_agents").insert({
-        owner_id: userId,
-        business_name: businessName.trim(),
-        slug: slug.trim().toLowerCase(),
-        office_address: officeAddress.trim(),
-        city: city.trim(),
-        whatsapp_number: businessWhatsapp.trim(),
-        bank_name: bankName.trim(),
-        bank_account_number: bankAccountNumber.trim(),
-        bank_account_name: bankAccountName.trim(),
-        description: description.trim() || null,
-        is_verified: false,
-        is_active: true,
-      });
-
-      if (agentError) {
-        setErrorMessage("Akun pengguna berhasil dibuat, namun data agen travel belum tersimpan. Silakan login ke dashboard untuk melengkapi profil bisnis Anda.");
-        setIsLoading(false);
+      if (signInErr) {
+        router.push("/login");
+        router.refresh();
         return;
       }
 
