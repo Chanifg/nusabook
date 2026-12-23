@@ -79,6 +79,7 @@ export function createAdminServiceClient() {
 
 export interface AdminAgentRecord {
   id: string;
+  ownerId: string;
   businessName: string;
   slug: string;
   ownerName: string;
@@ -348,6 +349,7 @@ export async function loadAdminDashboardData(
     const stats = bookingStatsByAgent.get(a.id) || { count: 0, gmv: 0 };
     return {
       id: a.id,
+      ownerId: a.owner_id || "",
       businessName: a.business_name,
       slug: a.slug,
       ownerName: profileObj?.full_name || a.bank_account_name || "Pemilik Agen",
