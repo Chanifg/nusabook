@@ -264,9 +264,19 @@ export default function LoginPage() {
       );
 
       if (error) {
-        setForgotError(
-          "Permintaan reset kata sandi gagal. Pastikan email terdaftar."
-        );
+        const errMsg = error.message || "";
+        if (
+          error.status === 429 ||
+          /rate limit|too many requests|for security purposes|after \d+ seconds/i.test(errMsg)
+        ) {
+          setForgotError(
+            "Batas pengiriman email reset kata sandi tercapai. Tunggu beberapa saat (atau reset langsung melalui Supabase Dashboard) sebelum mencoba lagi."
+          );
+        } else {
+          setForgotError(
+            errMsg || "Permintaan reset kata sandi gagal. Silakan coba lagi."
+          );
+        }
       } else {
         setForgotSuccess(true);
       }
