@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { buildCsWhatsappUrl } from "@/lib/config/site";
 import {
   getCustomerSession,
+  clearCustomerSession,
   getSavedTravelers,
   type CustomerProfileSession,
   type SavedTravelerItem,
@@ -23,6 +24,42 @@ interface PassengerInput {
   dateOfBirth: string;
   emergencyContact: string;
   notes?: string;
+}
+
+const DOB_DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1));
+const DOB_MONTHS = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+const DOB_YEARS = Array.from({ length: 2026 - 1950 + 1 }, (_, i) =>
+  String(1950 + i)
+);
+
+function parseDobParts(dob: string): {
+  day: string;
+  month: string;
+  year: string;
+} {
+  if (!dob) return { day: "", month: "", year: "" };
+  const parts = dob.split("/");
+  if (parts.length === 3) {
+    return {
+      day: parts[0] || "",
+      month: parts[1] || "",
+      year: parts[2] || "",
+    };
+  }
+  return { day: "", month: "", year: "" };
 }
 
 function formatRupiah(amount: number): string {
@@ -306,6 +343,24 @@ export default function BookingPage() {
     });
   };
 
+  const handlePassengerDobChange = (
+    index: number,
+    part: "day" | "month" | "year",
+    value: string
+  ) => {
+    setPassengers((prev) => {
+      const updated = [...prev];
+      const current = parseDobParts(updated[index]?.dateOfBirth || "");
+      const next = { ...current, [part]: value };
+      const combined =
+        !next.day && !next.month && !next.year
+          ? ""
+          : `${next.day}/${next.month}/${next.year}`;
+      updated[index] = { ...updated[index], dateOfBirth: combined };
+      return updated;
+    });
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingRef.current || isSubmitting || isPending) {
@@ -341,6 +396,13 @@ export default function BookingPage() {
           setErrorMsg(`NIK peserta #${i + 1} harus 16 digit angka.`);
           return;
         }
+      }
+      const dobParts = parseDobParts(passengers[i].dateOfBirth);
+      if (!dobParts.day || !dobParts.month || !dobParts.year) {
+        setErrorMsg(
+          `Tanggal lahir peserta #${i + 1} wajib dipilih lengkap (Tanggal / Bulan / Tahun).`
+        );
+        return;
       }
     }
 
@@ -553,14 +615,35 @@ export default function BookingPage() {
                       <MaterialIcon name="dashboard" className="text-base text-primary" />
                       <span>Dashboard Mitra Travel</span>
                     </Link>
-                    <Link
-                      href="/login"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors"
-                    >
-                      <MaterialIcon name="login" className="text-base text-error" />
-                      <span>{loggedCustomer ? "Ganti Akun / Keluar" : "Masuk Akun"}</span>
-                    </Link>
+                    {loggedCustomer ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setIsProfileOpen(false);
+                          try {
+                            await createClient().auth.signOut();
+                          } catch {
+                            // ignore network error
+                          }
+                          clearCustomerSession();
+                          setLoggedCustomer(null);
+                          router.push("/login");
+                        }}
+                        className="w-full text-left flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors cursor-pointer"
+                      >
+                        <MaterialIcon name="logout" className="text-base text-error" />
+                        <span>Ganti Akun / Keluar</span>
+                      </button>
+                    ) : (
+                      <Link
+                        href="/login"
+                        onClick={() => setIsProfileOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-error font-body-semibold hover:bg-error-container/20 transition-colors"
+                      >
+                        <MaterialIcon name="login" className="text-base text-error" />
+                        <span>Masuk Akun</span>
+                      </Link>
+                    )}
                   </div>
                 </div>
               )}
@@ -728,27 +811,17 @@ export default function BookingPage() {
 
                     {/* WhatsApp */}
                     <div className="flex flex-col gap-space-xs">
-                      <div className="flex items-center justify-between">
-                        <label className="font-body-semibold text-body-semibold text-on-surface font-bold">
-                          Nomor WhatsApp <span className="text-error">*</span>
-                        </label>
-                        <span className="inline-flex items-center gap-0.5 text-[#059669] font-caption text-caption font-semibold font-bold">
-                          <MaterialIcon name="check_circle" className="text-[14px]" /> Nomor Aktif
-                        </span>
-                      </div>
-                      <div className="relative flex items-center">
-                        <input
-                          className="w-full px-space-md py-space-sm rounded-lg bg-surface font-body-regular text-on-surface focus:outline-none focus:bg-surface-container-lowest shadow-inner border border-surface-container-high"
-                          placeholder="+62 812 3456 7890"
-                          type="tel"
-                          value={customerWhatsapp}
-                          onChange={(e) => setCustomerWhatsapp(e.target.value)}
-                          required
-                        />
-                        <span className="absolute right-3 material-symbols-outlined text-[18px] text-outline pointer-events-none">
-                          check
-                        </span>
-                      </div>
+                      <label className="font-body-semibold text-body-semibold text-on-surface font-bold">
+                        Nomor WhatsApp <span className="text-error">*</span>
+                      </label>
+                      <input
+                        className="w-full px-space-md py-space-sm rounded-lg bg-surface font-body-regular text-on-surface focus:outline-none focus:bg-surface-container-lowest shadow-inner border border-surface-container-high"
+                        placeholder="+62 812 3456 7890"
+                        type="tel"
+                        value={customerWhatsapp}
+                        onChange={(e) => setCustomerWhatsapp(e.target.value)}
+                        required
+                      />
                       <span className="font-caption text-caption text-outline">
                         Untuk koordinasi grup WhatsApp tour leader H-1 jam 19:00 WIB
                       </span>
@@ -894,19 +967,69 @@ export default function BookingPage() {
                             </div>
                           </div>
 
-                          {/* DOB */}
-                          <div className="flex flex-col gap-space-xs">
-                            <label className="font-body-semibold text-body-semibold text-on-surface font-bold">
-                              Tanggal Lahir <span className="text-error">*</span>
-                            </label>
-                            <input
-                              className="w-full px-space-md py-space-sm rounded-lg bg-surface-container-lowest font-body-regular text-on-surface shadow-sm focus:outline-none focus:ring-1 focus:ring-primary border border-surface-container-high"
-                              type="text"
-                              value={passenger.dateOfBirth}
-                              onChange={(e) => handlePassengerChange(idx, "dateOfBirth", e.target.value)}
-                              placeholder="Contoh: 15 September 1995"
-                            />
-                          </div>
+                          {/* DOB: 3 Kolom Dipisahkan "/" */}
+                          {(() => {
+                            const dobParts = parseDobParts(passenger.dateOfBirth);
+                            return (
+                              <div className="flex flex-col gap-space-xs">
+                                <label className="font-body-semibold text-body-semibold text-on-surface font-bold">
+                                  Tanggal Lahir <span className="text-error">*</span>
+                                </label>
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    aria-label={`Tanggal lahir peserta ${idx + 1}`}
+                                    value={dobParts.day}
+                                    onChange={(e) =>
+                                      handlePassengerDobChange(idx, "day", e.target.value)
+                                    }
+                                    className="w-[78px] shrink-0 px-2.5 py-space-sm rounded-lg bg-surface-container-lowest font-body-regular text-on-surface shadow-sm focus:outline-none focus:ring-1 focus:ring-primary border border-surface-container-high cursor-pointer"
+                                    required
+                                  >
+                                    <option value="">Tgl</option>
+                                    {DOB_DAYS.map((d) => (
+                                      <option key={d} value={d}>
+                                        {d}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <span className="text-outline font-bold select-none">/</span>
+                                  <select
+                                    aria-label={`Bulan lahir peserta ${idx + 1}`}
+                                    value={dobParts.month}
+                                    onChange={(e) =>
+                                      handlePassengerDobChange(idx, "month", e.target.value)
+                                    }
+                                    className="flex-1 min-w-0 px-2.5 py-space-sm rounded-lg bg-surface-container-lowest font-body-regular text-on-surface shadow-sm focus:outline-none focus:ring-1 focus:ring-primary border border-surface-container-high cursor-pointer"
+                                    required
+                                  >
+                                    <option value="">Bulan</option>
+                                    {DOB_MONTHS.map((m) => (
+                                      <option key={m} value={m}>
+                                        {m}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <span className="text-outline font-bold select-none">/</span>
+                                  <select
+                                    aria-label={`Tahun lahir peserta ${idx + 1}`}
+                                    value={dobParts.year}
+                                    onChange={(e) =>
+                                      handlePassengerDobChange(idx, "year", e.target.value)
+                                    }
+                                    className="w-[92px] shrink-0 px-2.5 py-space-sm rounded-lg bg-surface-container-lowest font-body-regular text-on-surface shadow-sm focus:outline-none focus:ring-1 focus:ring-primary border border-surface-container-high cursor-pointer"
+                                    required
+                                  >
+                                    <option value="">Tahun</option>
+                                    {DOB_YEARS.map((y) => (
+                                      <option key={y} value={y}>
+                                        {y}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                           {/* Emergency Contact */}
                           <div className="flex flex-col gap-space-xs md:col-span-2">

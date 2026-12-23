@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
+import { PublicNavbar } from "@/components/marketplace/public-navbar";
 import { createClient } from "@/lib/supabase/client";
 import {
   getCustomerSession,
@@ -397,69 +398,10 @@ export default function CustomerAccountPage() {
       )}
 
       {/* Top Navigation Header */}
-      <header className="sticky top-0 z-40 bg-surface/90 backdrop-blur-xl border-b border-outline-variant/20">
-        <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 lg:px-12 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-base shadow-xs">
-                N
-              </div>
-              <span className="font-headline-sm text-headline-sm font-bold text-primary">
-                Nusabook
-              </span>
-            </Link>
-            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold">
-              <MaterialIcon name="verified_user" className="text-xs" />
-              Portal Akun Wisatawan
-            </span>
-          </div>
-
-          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold">
-            <Link
-              href="/explore"
-              className="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-1"
-            >
-              <MaterialIcon name="explore" className="text-base" />
-              <span>Jelajah Paket Wisata</span>
-            </Link>
-            <Link
-              href="/pesona-merapi"
-              className="text-on-surface-variant hover:text-primary transition-colors"
-            >
-              Etalase Mitra
-            </Link>
-            <span className="text-primary font-bold border-b-2 border-primary py-5">
-              Akun & E-Tiket Saya
-            </span>
-          </nav>
-
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/20">
-              <div className="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold">
-                {customer.fullName.charAt(0).toUpperCase()}
-              </div>
-              <div className="hidden sm:flex flex-col text-left">
-                <span className="text-xs font-bold text-on-surface leading-tight">
-                  {customer.fullName}
-                </span>
-                <span className="text-[10px] text-outline">Wisatawan Terdaftar</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-surface-container hover:bg-rose-50 text-on-surface-variant hover:text-rose-700 text-xs font-bold transition-colors cursor-pointer"
-              title="Keluar dari Akun"
-            >
-              <MaterialIcon name="logout" className="text-base" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
-          </div>
-        </div>
-      </header>
+      <PublicNavbar customerOverride={customer} onLogout={handleLogout} />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-12 py-8 space-y-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-12 pt-24 pb-8 space-y-6">
         {/* Hero Welcome Banner & Customer Metrics */}
         <section className="bg-surface-container-lowest rounded-2xl p-6 border border-outline-variant/25 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5">
@@ -1117,7 +1059,15 @@ export default function CustomerAccountPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              <div className="flex items-center justify-between gap-3 pt-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <MaterialIcon name="logout" className="text-base" />
+                  <span>Keluar dari Akun</span>
+                </button>
                 <button
                   type="submit"
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-xs font-bold shadow-xs transition-all cursor-pointer"

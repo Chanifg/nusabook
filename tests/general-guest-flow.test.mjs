@@ -152,10 +152,22 @@ test("General 3-Step Flow & Timer Isolation: BookingStepper & CountdownTimer int
   assert.equal(exists("components/marketplace/public-navbar.tsx"), true, "Komponen PublicNavbar seragam harus tersedia");
   const storefrontSrc = read("app/(storefront)/[slug]/page.tsx");
   const pkgDetailViewSrc = read("app/(storefront)/[slug]/packages/[packageSlug]/package-detail-view.tsx");
+  const accountSrc = read("app/account/page.tsx");
   assert.ok(storefrontSrc.includes("PublicNavbar"), "Halaman Etalase Mitra harus memakai PublicNavbar seragam");
   assert.ok(pkgDetailViewSrc.includes("PublicNavbar"), "Halaman Detail Paket harus memakai PublicNavbar seragam");
   assert.ok(paymentSrc.includes("PublicNavbar"), "Halaman Pembayaran harus memakai PublicNavbar seragam");
   assert.ok(eticketSrc.includes("PublicNavbar"), "Halaman E-Tiket harus memakai PublicNavbar seragam");
+  assert.ok(accountSrc.includes("PublicNavbar"), "Halaman Akun Pelanggan (/account) harus memakai PublicNavbar seragam");
+
+  assert.equal(
+    bookingSrc.includes("Nomor Aktif"),
+    false,
+    "Label hijau statis 'Nomor Aktif' di sebelah Nomor WhatsApp harus dihapus"
+  );
+  assert.ok(
+    bookingSrc.includes("DOB_DAYS") && bookingSrc.includes("DOB_MONTHS") && bookingSrc.includes("DOB_YEARS"),
+    "Form Tanggal Lahir di halaman Booking harus memakai 3 kolom pilihan Tanggal (1-31) / Bulan (Januari-Desember) / Tahun (1950-2026)"
+  );
 
   assert.ok(paymentSrc.includes("BookingStepper"), "Halaman Payment harus menampilkan BookingStepper");
   assert.ok(eticketSrc.includes("BookingStepper"), "Halaman E-Ticket harus menampilkan BookingStepper");
