@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminServiceClient, requireSuperAdmin } from "@/lib/admin/auth";
 
@@ -38,7 +39,7 @@ export async function POST(
       .from("travel_agents")
       .update(updatePayload as any)
       .eq("id", id)
-      .select("id, business_name, is_verified, is_active")
+      .select("id, owner_id, business_name, is_verified, is_active")
       .single()) as any;
 
     if (error) {
@@ -47,6 +48,21 @@ export async function POST(
         { status: 400 }
       );
     }
+
+    // Keep owner's profile verification_status in sync with travel_agents.is_verified
+    if (updatePayload.is_verified !== undefined && data?.owner_id) {
+      await (db.from("profiles") as any)
+        .update({
+          verification_status: updatePayload.is_verified ? "VERIFIED" : "PENDING",
+          verified_at: updatePayload.is_verified ? new Date().toISOString() : null,
+          verified_by: updatePayload.is_verified ? auth.userId : null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", data.owner_id);
+    }
+
+    revalidatePath("/admin");
+    revalidatePath("/dashboard");
 
     return NextResponse.json({
       success: true,

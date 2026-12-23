@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { MaterialIcon } from "@/components/ui/icon";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { PlatformSettingsPanel } from "@/components/admin/platform-settings-panel";
@@ -51,6 +51,7 @@ function AdminConsoleInner({
 }: {
   initialData: AdminDashboardPayload;
 }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab") as AdminTabKey | null;
   const activeTab: AdminTabKey =
@@ -185,9 +186,23 @@ function AdminConsoleInner({
               }
             : a
         );
+        const nextUsers =
+          payload.verified !== undefined
+            ? prev.users.map((u) =>
+                u.id === agent.ownerId
+                  ? {
+                      ...u,
+                      verificationStatus: payload.verified
+                        ? ("VERIFIED" as const)
+                        : ("PENDING" as const),
+                    }
+                  : u
+              )
+            : prev.users;
         return {
           ...prev,
           agents: nextAgents,
+          users: nextUsers,
           metrics: {
             ...prev.metrics,
             totalAgents: nextAgents.length,
@@ -197,6 +212,8 @@ function AdminConsoleInner({
           },
         };
       });
+
+      router.refresh();
 
       if (selectedAgent?.id === agent.id) {
         setSelectedAgent((prev) =>
